@@ -29,7 +29,7 @@
 //    brokers suffix symbols (XAUUSDm, BTCUSD.r, USTECz...), so each
 //    pattern is resolved against the broker's actual symbol list.
 input string InpSymbolPatterns = "XAUUSD,USOIL,BTCUSD,USTEC";  // Symbol patterns (comma-separated)
-input double InpEquity         = 10.0;   // Equity to test feasibility against (USD)
+input double InpEquity         = 100.0;  // Equity to test feasibility against (USD)
 input double InpRiskPercent    = 10.0;   // Risk % per trade to test
 input int    InpSpreadSamples  = 0;      // Spread samples to collect (0 = snapshot only)
 input int    InpSampleMs       = 1000;   // Delay between spread samples (ms)
@@ -51,8 +51,8 @@ string JEsc(const string s)
 string JStr(const string k, const string v)  { return StringFormat("\"%s\":\"%s\"", k, JEsc(v)); }
 string JNum(const string k, const double v, const int d = 8)
 {
-   // %.*f keeps JSON valid: MQL5's default double printing can emit
-   // scientific notation that some JSON parsers reject.
+   // DoubleToString with an explicit precision keeps the JSON valid: MQL5's
+   // default double printing can emit scientific notation some parsers reject.
    return StringFormat("\"%s\":%s", k, DoubleToString(v, d));
 }
 string JInt(const string k, const long v)    { return StringFormat("\"%s\":%I64d", k, v); }
@@ -87,11 +87,11 @@ string TradeModeStr(const long m)
 {
    switch((ENUM_SYMBOL_TRADE_MODE)m)
    {
-      case SYMBOL_TRADE_DISABLED:   return "DISABLED";
-      case SYMBOL_TRADE_LONGONLY:   return "LONGONLY";
-      case SYMBOL_TRADE_SHORTONLY:  return "SHORTONLY";
-      case SYMBOL_TRADE_CLOSEONLY:  return "CLOSEONLY";
-      case SYMBOL_TRADE_FULL:       return "FULL";
+      case SYMBOL_TRADE_MODE_DISABLED:   return "DISABLED";
+      case SYMBOL_TRADE_MODE_LONGONLY:   return "LONGONLY";
+      case SYMBOL_TRADE_MODE_SHORTONLY:  return "SHORTONLY";
+      case SYMBOL_TRADE_MODE_CLOSEONLY:  return "CLOSEONLY";
+      case SYMBOL_TRADE_MODE_FULL:       return "FULL";
    }
    return StringFormat("UNKNOWN(%I64d)", m);
 }
@@ -105,6 +105,7 @@ string SwapModeStr(const long m)
       case SYMBOL_SWAP_MODE_CURRENCY_SYMBOL:  return "CURRENCY_SYMBOL";
       case SYMBOL_SWAP_MODE_CURRENCY_MARGIN:  return "CURRENCY_MARGIN";
       case SYMBOL_SWAP_MODE_CURRENCY_DEPOSIT: return "CURRENCY_DEPOSIT";
+      case SYMBOL_SWAP_MODE_CURRENCY_PROFIT:  return "CURRENCY_PROFIT";
       case SYMBOL_SWAP_MODE_INTEREST_CURRENT: return "INTEREST_CURRENT";
       case SYMBOL_SWAP_MODE_INTEREST_OPEN:    return "INTEREST_OPEN";
       case SYMBOL_SWAP_MODE_REOPEN_CURRENT:   return "REOPEN_CURRENT";
@@ -113,14 +114,22 @@ string SwapModeStr(const long m)
    return StringFormat("UNKNOWN(%I64d)", m);
 }
 
+//--- Documented bit values of SYMBOL_FILLING_MODE. Declared locally rather
+//--- than using SYMBOL_FILLING_FOK/IOC/BOC because BOC was added in a later
+//--- terminal build, and this tool must compile on whatever build the user has.
+//--- The raw bitmask is also emitted in the JSON, so nothing is lost.
+#define GOLDAI_FILLING_FOK  1
+#define GOLDAI_FILLING_IOC  2
+#define GOLDAI_FILLING_BOC  4
+
 string FillingModesStr(const long flags)
 {
    // SYMBOL_FILLING_MODE is a BITMASK. Treating it as a single value is a
    // classic MQL5 bug that produces "unsupported filling mode" rejects.
    string out = "";
-   if((flags & SYMBOL_FILLING_FOK) != 0) out += "FOK,";
-   if((flags & SYMBOL_FILLING_IOC) != 0) out += "IOC,";
-   if((flags & SYMBOL_FILLING_BOC) != 0) out += "BOC,";
+   if((flags & GOLDAI_FILLING_FOK) != 0) out += "FOK,";
+   if((flags & GOLDAI_FILLING_IOC) != 0) out += "IOC,";
+   if((flags & GOLDAI_FILLING_BOC) != 0) out += "BOC,";
    if(out == "") return "NONE(RETURN_only)";
    return StringSubstr(out, 0, StringLen(out) - 1);
 }
@@ -199,7 +208,7 @@ string SessionsJson(const string sym)
       for(int s = 0; s < 8; s++)   // brokers rarely define more than a few sessions per day
       {
          datetime from = 0, to = 0;
-         if(!SymbolInfoSessionTrade(sym, (ENUM_DAY_OF_WEEK)d, s, from, to)) break;
+         if(!SymbolInfoSessionTrade(sym, (ENUM_DAY_OF_WEEK)d, (uint)s, from, to)) break;
          if(s > 0) out += ",";
          // Session times are seconds from midnight, so render as HH:MM.
          out += StringFormat("{\"from\":\"%02d:%02d\",\"to\":\"%02d:%02d\"}",
@@ -487,7 +496,7 @@ void OnStart()
 
    //--- split patterns
    string patterns[];
-   const int n = StringSplit(InpSymbolPatterns, ',', patterns);
+   const int n = StringSplit(InpSymbolPatterns, StringGetCharacter(",", 0), patterns);
    if(n <= 0) { Print("ERROR: no symbol patterns supplied."); return; }
 
    string symbolsJson = "";
