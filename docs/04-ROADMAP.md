@@ -1,0 +1,204 @@
+# Phased Development Roadmap
+
+Version 0.1 · 2026-12-09 · **Proposal for review**
+
+Ordering follows your brief §10 and the SRS §11, reconciled. Where they differ, the SRS's own closing
+principle governs: *"Build a reliable, testable trading system first. Add AI learning only after the
+core execution and risk-management engine has been validated."*
+
+Each phase has an **exit gate**. A phase is not finished when the code exists — it is finished when
+its gate passes. No phase starts before its predecessor's gate is signed off by you.
+
+---
+
+## Phase 0 — Decisions & foundations  ◀ WE ARE HERE
+
+**Goal:** remove every blocker that would make later work wrong.
+
+| Task | Status |
+|---|---|
+| Inspect workspace | ✅ Done (empty) |
+| Read SRS in full | ✅ Done |
+| Research SCI ICC methodology from primary sources | ✅ Done — `02-ICC-RESEARCH-SPEC.md` |
+| Requirements inventory with traceability IDs | ✅ Done — `01-SRS-ANALYSIS.md` §3 |
+| Architecture + folder structure | ✅ Done — `03-ARCHITECTURE.md` |
+| Risk & test plan | ✅ Done — `05-RISKS-AND-TESTING.md` |
+| Q1 ICC methodology of record → **SCI**, Koddz configurable | ✅ ADR-005 |
+| Q2 ICC entry timeframe → **4H markup + 1H entry** | ✅ ADR-005 |
+| Q3 ICC vs M1 scalping → **ICC analysis-only** | ✅ ADR-007 |
+| Q5 Control surface → **web + Tauri desktop (Linux/Windows)** | ✅ ADR-002 |
+| Q6 MT5 host → **split: Linux native + Windows VPS** | ✅ ADR-001 |
+| Initialise git; commit docs as the baseline | ⏳ Next |
+| **Q4 — momentum risk-per-trade % and real starting balance** | ⏳ **Blocked on you** |
+| Q7 — basket directionality under Hedging | ⏳ Blocks Phase 2 only |
+| Q8 — economic calendar source | ⏳ Blocks Phase 6 only |
+| **Review and approve `02-ICC-RESEARCH-SPEC.md`** | ⏳ **Blocked on you** (gates Phase 5) |
+
+**Exit gate:** ✅ five of eight blocking questions answered and recorded as ADRs. Remaining: Q4
+(needed for Phase 1's threshold derivation), plus ICC spec approval (needed for Phase 5). Q7 and Q8
+are scoped to later phases and do not hold up Phase 1.
+
+**Ready to start Phase 1 as soon as Q4 is answered** — or immediately, if you confirm I should derive
+the thresholds from measured broker data and bring them to you for sign-off.
+
+---
+
+## Phase 1 — Broker ground truth & skeleton
+
+**Goal:** stop guessing about the broker. Everything downstream depends on real numbers.
+
+- Set up MT5 + Exness demo (Hedging, $100) on the chosen host.
+- Write an MQL5 **spec-dump script**: contract size, tick size, tick value, min/max lot, volume step,
+  stops level, freeze level, margin rates, filling modes, spread statistics over a week, trading
+  sessions, swap, commission, and the exact symbol name in use. Persist to `symbol_specs`.
+- Record a week of live spread/volatility samples by session and weekday.
+- Project skeleton: repo layout, `pyproject.toml`, linting, CI, test harness, DB migrations.
+- Historical data: download XAUUSD M1/M5/M15/H1/H4/D1 for the longest reliable span available, with
+  `available_at` populated. Validate for gaps, duplicates and DST artefacts.
+
+**Exit gate:** a written **Broker Specification Report** with real measured numbers, and the ten
+`UNSPECIFIED` risk thresholds (RM-4…RM-12) proposed *as arithmetic derived from those numbers* for
+your sign-off. Data quality report passes.
+
+> This phase is what converts §9 of the ICC spec from an argument into a settled decision — once we
+> have real ATR and spread distributions, the correct lot size, stop distances and basket thresholds
+> stop being a matter of opinion.
+
+---
+
+## Phase 2 — MQL5 execution engine & hard risk controls
+
+**Goal:** the part that owns the money, built and proven first, with no strategy in it at all.
+
+- `Config.mqh` — every parameter as an input; zero magic numbers.
+- `SpecLoader`, `OrderExecutor` (volume normalisation, SL/TP clamping to stops level, requote/reject
+  handling, retry with backoff), `BasketManager` (combined net P/L **including commission and swap**).
+- `RiskGate` — all of RM-1…RM-14. Written **before** any strategy exists so it cannot be bent to fit one.
+- `Reconciler`, `Journal`, `KillSwitch` (dual path), `SignalIntake` (HMAC + TTL).
+- A **manual/mock signal injector** so execution and risk can be tested without any strategy.
+
+**Exit gate:** every SRS §10 *execution test* and *risk test* passes on demo, including the
+adversarial set in `05-RISKS-AND-TESTING.md` §3 — Python killed, network cut, terminal restarted
+mid-basket, duplicate signals replayed, limits breached from every direction. **No strategy code
+exists yet and that is deliberate.**
+
+---
+
+## Phase 3 — Momentum scalping engine (M1)
+
+**Goal:** the first real strategy, specified before coded, and measured honestly.
+
+- Write `docs/specs/momentum-spec.md` first: exact BUY/SELL conditions, entry confirmation,
+  invalidation, exit, cooldown — stated as testable predicates (MO-3…MO-6).
+- Implement indicators from scratch with exact unit tests against known fixtures (no TA-Lib).
+- Backtest engine with a **realistic cost model**: measured spread distribution, commission, swap,
+  slippage, and the broker's stops level.
+- Walk-forward / out-of-sample split with the `available_at` leakage guard.
+
+**Exit gate:** honest backtest + out-of-sample report. **If the edge is not there, I will say so
+plainly** — SRS §3.2 explicitly frames these indicators as candidates to be validated, not assumed.
+A negative result here is a successful phase outcome, not a failure to hide.
+
+---
+
+## Phase 4 — Support & Resistance engine
+
+- `goldai/core/structure.py` — swing/pivot detection, property-tested (shared with ICC).
+- Multi-timeframe zone construction for M1/M5/M15/H1/H4 (SR-11), zones not lines (SR-3).
+- **Transparent scoring** (SR-13): every score decomposed into named, individually logged components
+  with documented weights. Write `docs/specs/support-resistance-spec.md` before coding.
+- Breakouts, retests, role reversals, intact/broken state (SR-7/9/12).
+
+**Exit gate:** scoring methodology documented and approved; zones validated against historical
+reactions with measured hit rates; higher-TF context demonstrably influencing lower-TF signals.
+
+---
+
+## Phase 5 — ICC analyzer (analysis-only)  🔒 GATED
+
+**Cannot start until `02-ICC-RESEARCH-SPEC.md` is approved** (your brief §4: *"Do not implement the
+ICC strategy until its rules have been documented and reviewed"*).
+
+**Scope per ADR-007: analysis and alerting only.** This phase builds the ICC analyzer, its state
+machine, and its signal/markup/alert output to the UI. It does **not** build an ICC execution path —
+`RiskGate` rejects `icc_*`-tagged signals as a hard guard. ICC's deliverable is the thing SCI actually
+uses: marked levels and alerts that fire when price reaches them (`ICC spec` E-18).
+
+- Close knowledge gaps **G-1** (pivot strength) and **G-2** (break threshold) by calibration against
+  the exact charts in SCI's videos; you review the calibration before it is locked.
+- Implement the §11 state machine with every rule carrying its rule ID.
+- Separate module clearly marking which rules are *verified methodology* and which are *our
+  automation substitutes* (§7).
+- Backtest on 4H/1H per the resolved timeframe decision (Q2), **not** M1.
+
+**Exit gate:** ICC stage identification validated against hand-labelled historical setups (SRS §10
+"ICC stage identification validation"); our automated labels agree with manual ICC labelling at an
+agreed threshold; divergences explained.
+
+---
+
+## Phase 6 — Economic news engine
+
+- `docs/specs/news-engine-spec.md` first.
+- Calendar ingestion for CPI/PPI/NFP/FOMC with `available_at` and revision history (Q8 source).
+- Historical surprise database; scenario generation with **calibrated** probabilities, or an explicit
+  "uncalibrated" flag where calibration is not yet possible (NW-5, C-10).
+- Blackout enforcement: 30 min pre-event, configurable post-event wait, spread/volatility re-check
+  before resuming, separate FOMC statement vs press-conference windows (NW-6…NW-9).
+
+**Exit gate:** blackout behaviour verified against historical event times; probability calibration
+measured (reliability curve) or honestly reported as uncalibrated; news engine proven to stay up while
+scalping is paused (NW-10).
+
+---
+
+## Phase 7 — Backend, database, control surface
+
+- FastAPI backend, PostgreSQL schema, migrations, auth, audit trail, notifications.
+- Responsive web dashboard; Tauri wrapper for **Linux and Windows** (ADR-002).
+- ICC markup, levels and alert delivery surfaced here — this is where ADR-007's analysis-only output
+  actually becomes useful to you.
+- Native mobile app deferred; revisit once you have used the desktop/web version and know whether you
+  need push notifications away from a desktop.
+
+**Exit gate:** emergency stop works from the UI **and** via the local path with the backend down;
+every parameter change audited; no credentials ever reach the client.
+
+---
+
+## Phase 8 — Learning & performance analytics
+
+Deliberately last, per the SRS's closing principle.
+
+- Performance evaluation over recorded trades and **rejected signals**.
+- Model registry, versioning, approval workflow; promotion requires backtest → OOS → demo forward →
+  comparison vs incumbent → your explicit approval (LN-2).
+- Leakage guards enforced at query level via `available_at`.
+
+**Exit gate:** a candidate model demonstrably cannot reach live config without passing all five
+stages; attempting it in a test fails closed.
+
+---
+
+## Phase 9 — Integration, forward testing, deployment prep
+
+- Full integration tests; failure-injection suite; extended demo forward test.
+- Installation docs (Linux + Windows), configuration guide, runbook, user guide.
+- **Final System Testing Report** against SRS §10 in full.
+
+**Exit gate:** all SRS §10 criteria pass on demo, forward-test results consistent with backtest
+expectations, and **your explicit written authorisation** before any live capital. Until then the
+system remains demo-only by configuration *and* by a compile-time guard.
+
+---
+
+## Sequencing notes
+
+- **Phases 3, 4 and 6 can overlap** — momentum, S/R and news are independent. Phase 4 should ideally
+  land slightly ahead of Phase 5, since ICC reuses its swing detection.
+- **Phase 2 cannot overlap with anything.** Risk controls come first, alone, and get proven alone.
+- **Phase 5 is now a parallel track, not a gate.** Because ICC is analysis-only (ADR-007) it touches
+  no execution code, so it can be built alongside Phases 4/6 without any risk of destabilising the
+  trading path. It still waits on your approval of the ICC spec.
+- I will not report a phase complete until its gate passes, and I will state explicitly what was left
+  out if any part is blocked.

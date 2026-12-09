@@ -1,0 +1,76 @@
+# ---------------------------------------------------------------------------
+# Secrets — never commit (SRS §9, dev rule §11.10)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+credentials/
+*terminal.ini
+*accounts.dat
+
+# ---------------------------------------------------------------------------
+# Third-party research material — NOT redistributable
+# ---------------------------------------------------------------------------
+# Auto-generated captions of SCI's and Koddz's videos are retained locally as a
+# private research evidence base. This repository is public, so the raw text is
+# deliberately excluded. docs/research/transcripts/README.md records every video
+# URL, and docs/02-ICC-RESEARCH-SPEC.md cites each rule by video + timestamp, so
+# the research is fully reproducible without republishing their content.
+docs/research/transcripts/*.txt
+
+# ---------------------------------------------------------------------------
+# Market data — large, regenerable, broker-specific
+# ---------------------------------------------------------------------------
+data/
+*.csv
+*.parquet
+*.hst
+!docs/**/*.csv
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ---------------------------------------------------------------------------
+# MQL5 build artefacts
+# ---------------------------------------------------------------------------
+*.ex5
+*.log
+mql5/**/*.ex5
+MQL5/Logs/
+
+# ---------------------------------------------------------------------------
+# Node / UI
+# ---------------------------------------------------------------------------
+node_modules/
+ui/dist/
+ui/.vite/
+src-tauri/target/
+
+# ---------------------------------------------------------------------------
+# Local scratch & OS
+# ---------------------------------------------------------------------------
+scratch/
+tmp/
+*.db
+*.sqlite3
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
