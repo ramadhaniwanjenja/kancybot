@@ -74,3 +74,6 @@ tmp/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local Claude Code settings (machine-specific)
+.claude/

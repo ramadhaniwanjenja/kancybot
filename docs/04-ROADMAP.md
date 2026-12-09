@@ -1,6 +1,6 @@
 # Phased Development Roadmap
 
-Version 0.2 · 2026-12-09 · **Phase 0 complete — Phase 1 ready to start**
+Version 0.3 · 2026-12-09 · **Phase 0 complete — Phase 1 in progress**
 
 Ordering follows your brief §10 and the SRS §11, reconciled. Where they differ, the SRS's own closing
 principle governs: *"Build a reliable, testable trading system first. Add AI learning only after the
@@ -11,7 +11,7 @@ its gate passes. No phase starts before its predecessor's gate is signed off by 
 
 ---
 
-## Phase 0 — Decisions & foundations  ◀ WE ARE HERE
+## Phase 0 — Decisions & foundations  ✅ COMPLETE
 
 **Goal:** remove every blocker that would make later work wrong.
 
@@ -35,6 +35,9 @@ its gate passes. No phase starts before its predecessor's gate is signed off by 
 | Product module map — the four app sections | ✅ `06-PRODUCT-MODULES.md` |
 | Risk policy and position sizing | ✅ `07-RISK-POLICY.md` |
 | Initialise git; commit docs; add remote | ✅ Done |
+| Q4 Starting deposit → **$10**, risk 10 % (owner reaffirmed) | ✅ ADR-010 |
+| Instruments → **gold, oil, bitcoin, nasdaq** | ✅ ADR-012, `08-INSTRUMENTS.md` |
+| Platforms → **Linux and Windows both**, two deployment modes | ✅ ADR-013 |
 | **Review and approve `02-ICC-RESEARCH-SPEC.md`** | ⏳ **Blocked on you** (gates Phase 5 only) |
 
 **Exit gate: ✅ PASSED.** All eleven blocking questions answered and recorded as ADRs. ICC spec
@@ -44,18 +47,35 @@ approval remains outstanding but gates Phase 5 alone — Phases 1–4 and 6–7 
 
 ---
 
-## Phase 1 — Broker ground truth & skeleton
+## Phase 1 — Broker ground truth & skeleton  ◀ WE ARE HERE
 
 **Goal:** stop guessing about the broker. Everything downstream depends on real numbers.
 
-- Set up MT5 + Exness demo (Hedging, $100) on the chosen host.
-- Write an MQL5 **spec-dump script**: contract size, tick size, tick value, min/max lot, volume step,
-  stops level, freeze level, margin rates, filling modes, spread statistics over a week, trading
-  sessions, swap, commission, and the exact symbol name in use. Persist to `symbol_specs`.
-- Record a week of live spread/volatility samples by session and weekday.
-- Project skeleton: repo layout, `pyproject.toml`, linting, CI, test harness, DB migrations.
-- Historical data: download XAUUSD M1/M5/M15/H1/H4/D1 for the longest reliable span available, with
-  `available_at` populated. Validate for gaps, duplicates and DST artefacts.
+| Task | Status |
+|---|---|
+| Project skeleton: layout, `pyproject.toml`, ruff, strict mypy, pytest + hypothesis, Makefile | ✅ Done |
+| MQL5 **spec-dump script** for all four symbols — contract size, tick size/value, min/max lot, volume step, stops level, freeze level, margin via `OrderCalcMargin`, filling-mode bitmask, swap, sessions, live spread, **and per-symbol risk feasibility** | ✅ Done — `mql5/Scripts/GoldAiTrader/SpecDump.mq5` |
+| Symbol-name resolution by pattern (handles broker suffixes) | ✅ Done |
+| `SymbolSpec` / `SpecDump` loader with account-safety warnings | ✅ Done — `goldai/core/symbols.py` |
+| Position sizing + feasibility core, spread-aware | ✅ Done — `goldai/core/sizing.py` |
+| Property tests for the 7 account-safety invariants | ✅ Done — 30 tests passing |
+| Ingest CLI producing the Phase 1 feasibility report | ✅ Done — `make ingest-specs` |
+| `.env.example`, no secrets in git | ✅ Done |
+| **Run `SpecDump.mq5` on the real Exness demo** | ⏳ **Needs you** (see below) |
+| Measure spread distribution by session/weekday, per symbol | ⏳ After the dump |
+| Measure M1/H1 ATR per symbol → ATR-relative thresholds | ⏳ After the dump |
+| Historical data download for all four symbols, `available_at` populated, gap/DST validation | ⏳ Next |
+| DB migrations for `symbol_specs`, `candles`, `signals` | ⏳ Next |
+
+### What I need from you to finish Phase 1
+
+1. Open MetaTrader 5 on the Exness demo account.
+2. Put `mql5/Scripts/GoldAiTrader/SpecDump.mq5` in `MQL5/Scripts/`, compile (F7), and run it on any
+   chart. It is **read-only** — it places no orders and modifies nothing.
+3. Send me `MQL5/Files/goldai_specs.json`.
+
+That single file replaces every estimated number in these documents with your broker's real figures,
+and tells us definitively which of the four symbols are tradeable at $10.
 
 **Exit gate:** a written **Broker Specification Report** with real measured numbers, and the
 `derive in Phase 1` risk thresholds from [`07-RISK-POLICY.md`](07-RISK-POLICY.md) §4 proposed *as

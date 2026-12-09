@@ -231,8 +231,87 @@ rather than stalling. Risk checks always run locally and first.
 
 ---
 
+## ADR-012 · 2026-12-09 · Accepted (owner decision)
+
+**Decision:** The system trades **four instruments across four asset classes** — gold (`XAUUSD`),
+oil (`USOIL`), bitcoin (`BTCUSD`) and nasdaq (`USTEC`) — not XAUUSD alone.
+
+**Supersedes:** SRS §2's "Trading instrument: XAUUSD" and the single-instrument assumption running
+through §3–§5. Recorded as a scope change so the SRS and implementation stay aligned (dev rule
+§11.15, §11.18).
+
+**Why it is more than a config change:** $1 of price movement at the broker minimum lot is worth
+**$1.00** on gold, **$10.00** on oil, **$0.01** on bitcoin and **$0.05** on nasdaq. Minimum lots
+differ (nasdaq is 0.05, not 0.01). Trading hours differ (bitcoin is 24/7; nasdaq gaps over the cash
+close). ATR in price terms spans four orders of magnitude. Any absolute price threshold is therefore
+wrong for at least three of the four.
+
+**Consequences built into the design:**
+
+1. **No absolute price thresholds anywhere.** Every threshold is an ATR multiple or a % of equity,
+   with the currency value displayed (`docs/08-INSTRUMENTS.md` §6).
+2. **Symbol resolution by pattern, not literal.** Exness suffixes symbols per account type
+   (`XAUUSDm`, `BTCUSD.r`); `SpecDump.mq5` resolves each pattern against the broker's real symbol
+   list and reports every candidate (risk P-8).
+3. **Per-symbol feasibility gate.** Assessed at startup and before every signal; infeasible symbols
+   are refused with a cited reason rather than traded at the wrong risk.
+4. **Tick-value-derived sizing, not contract-size-derived.** `USTEC` reports contract size 1 while
+   `USTEC_x100` reports 100. Deriving exposure from `contract_size` alone would misprice index risk by
+   100x, so `value_per_price_unit()` uses the broker's tick value instead.
+5. **Portfolio-level risk cap.** Four symbols at 10 % each is up to 40 % of the account at risk, and
+   gold/nasdaq/bitcoin can fall together on one dollar move. A `MaxPortfolioRiskPercent` cap is
+   enforced independently of per-trade risk.
+6. **One basket per symbol** (assumption Q19) — a basket spanning instruments makes "combined basket
+   P/L" in SRS §3.6 meaningless.
+
+**Declared gap — oil has no news coverage.** SRS §5.1 limits the news engine to CPI/PPI/NFP/FOMC,
+which are USD macro events. Oil's scheduled drivers are **EIA weekly inventories** and **OPEC+
+meetings**, neither of which is in the SRS. The blackout will apply to all four symbols (a CPI print
+spikes spreads everywhere), but oil will not be protected from EIA or OPEC events. Extending coverage
+is a clean change to the same machinery but alters SRS §5.1, so it needs an owner decision — raised
+again at Phase 6, tracked as Q21.
+
+---
+
+## ADR-013 · 2026-12-09 · Accepted · **clarifies, does not change, ADR-001**
+
+**Decision:** The **application ships for both Linux and Windows**, as the owner requested. Two
+deployment modes are supported and both are documented:
+
+| Mode | Who it is for | MT5 runs | Status |
+|---|---|---|---|
+| **A — Split** (default) | Linux development, VPS for uptime | Windows VPS | ✅ Primary, validated for live |
+| **B — All-Linux** | One machine, no VPS | Linux under Wine | ✅ Supported and documented; demo-first |
+
+**Why this clarification exists:** ADR-001 chose split deployment, which the owner reasonably read as
+"so it is a Windows app". It is not. To be explicit about what ships on each platform:
+
+| Component | Linux | Windows |
+|---|---|---|
+| Desktop control app (Tauri) | ✅ native | ✅ native |
+| Web dashboard | ✅ | ✅ |
+| Analysis engines (momentum, S/R, ICC, news) | ✅ native | ✅ native |
+| Backtesting engine | ✅ native | ✅ native |
+| Backend API + PostgreSQL | ✅ native | ✅ native |
+| MQL5 EA | ✅ (inside the terminal) | ✅ (inside the terminal) |
+| **MT5 terminal** | ⚠ via Wine (MetaQuotes' own script) | ✅ native |
+
+So **every component we write runs natively on both**. The single exception is MetaQuotes' terminal,
+which is their constraint, not a choice we made — and even that runs on Linux through MetaQuotes'
+officially documented Wine path.
+
+**What changes in the plan:** `goldai/gateway/mt5_wine.py` is promoted from "optional, best-effort"
+to **a supported deliverable**, with `deploy/linux/` carrying the Wine setup (Wine 11.x; 10.0 is
+unsupported by MetaQuotes) and a documented install runbook. Mode A remains the recommendation for
+*live* trading because a VPS gives 24/5 uptime that M1 trading needs regardless of operating system —
+that is an uptime argument, not a platform one.
+
+---
+
 ### Remaining open
 
-*None blocking.* All owner decisions are recorded. The only outstanding item is **approval of
-[`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)**, which gates Phase 5 (ICC analyzer) and nothing
-else.
+*None blocking.* All owner decisions are recorded. Outstanding items:
+
+- **Approval of [`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)** — gates Phase 5 only.
+- **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
+  Phase 1 spec dump answers the factual half of all of them.

@@ -1,0 +1,72 @@
+# GOLD AI TRADER — developer entry points
+#
+# Everything here runs natively on BOTH Linux and Windows (via make/WSL or the
+# equivalent commands). The only Windows-coupled component in the system is the
+# MetaTrader 5 terminal itself — see docs/03-ARCHITECTURE.md §3.
+
+PY       := python3
+VENV     := .venv
+BIN      := $(VENV)/bin
+PKG      := python
+
+# This project's host has a ROS installation that injects itself via PYTHONPATH
+# and breaks pytest's plugin autoloading. Clearing PYTHONPATH and disabling
+# autoload keeps test runs reproducible regardless of the shell environment.
+TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+
+.DEFAULT_GOAL := help
+.PHONY: help setup test test-unit test-property lint types check ingest-specs clean
+
+help:  ## Show this help
+	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+setup:  ## Create the venv and install the package with dev extras
+	$(PY) -m venv $(VENV)
+	$(BIN)/pip install --upgrade pip
+	cd $(PKG) && ../$(BIN)/pip install -e '.[dev]'
+	@echo
+	@echo "Done. Live MT5 access additionally needs:  $(BIN)/pip install -e '$(PKG)[mt5]'"
+	@echo "That extra is Windows-only — the MetaTrader5 package publishes no Linux wheel."
+
+test:  ## Run the full test suite
+	cd $(PKG) && $(TESTENV) ../$(BIN)/python -m pytest tests -q -p hypothesis
+
+test-unit:  ## Run unit tests only
+	cd $(PKG) && $(TESTENV) ../$(BIN)/python -m pytest tests/unit -q -p hypothesis
+
+test-property:  ## Run property tests only (the account-safety invariants)
+	cd $(PKG) && $(TESTENV) ../$(BIN)/python -m pytest tests/property -v -p hypothesis
+
+lint:  ## Lint with ruff
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/ruff check .
+
+types:  ## Type-check with mypy (strict)
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/mypy goldai
+
+check: lint types test  ## Lint, type-check and test — run this before committing
+
+# Usage:  make ingest-specs SPECS=path/to/goldai_specs.json [EQUITY=10] [RISK=10]
+EQUITY ?= 10
+RISK   ?= 10
+ingest-specs:  ## Print the broker spec + risk feasibility report from a SpecDump
+	@test -n "$(SPECS)" || { \
+		echo "usage: make ingest-specs SPECS=path/to/goldai_specs.json [EQUITY=10] [RISK=10]"; \
+		echo; \
+		echo "Produce that file by running mql5/Scripts/GoldAiTrader/SpecDump.mq5"; \
+		echo "in MetaTrader 5; it writes goldai_specs.json to MQL5\\Files."; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs "$(abspath $(SPECS))" \
+		--equity $(EQUITY) --risk $(RISK)
+
+demo-report:  ## Show the feasibility report against the ESTIMATED fixture
+	@echo "NOTE: estimated specs, not your broker's. Replace with a real SpecDump."
+	@echo
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs \
+		tests/fixtures/specdump_estimated.json --equity $(EQUITY) --risk $(RISK)
+
+clean:  ## Remove build artefacts and caches
+	rm -rf $(VENV)
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +
+	find . -type d -name '*.egg-info' -prune -exec rm -rf {} +
+	rm -rf $(PKG)/.pytest_cache $(PKG)/.ruff_cache $(PKG)/.mypy_cache
