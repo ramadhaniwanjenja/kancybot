@@ -1,10 +1,18 @@
 # Risk Policy
 
-Version 0.1 · 2026-12-09 · Owner decision: **10 % risk per trade, configurable; minimum deposit from $10**
+Version 0.3 · 2026-12-10 · Owner decision: **10 % risk per trade, configurable; starting deposit $100**
 
 All figures use XAUUSD ≈ **$3,780** (2026-12-09) and the Exness XAUUSD contract: **1.00 lot = 100 oz**,
 so **0.01 lot = 1 oz** and **$1 of gold movement = $1.00 P/L**. Every broker value below must be
 re-read live from MT5 in Phase 1 (`EX-13`) — these are working figures, not final ones.
+
+> ⚠️ **SUPERSEDED BY MEASURED DATA.** The broker figures in this document were
+> *estimates* used during planning. Real specifications were captured on
+> 2026-12-09 and three of my estimates were wrong — most importantly
+> **`stops_level` is 0 on all four symbols**, so no broker minimum stop distance
+> exists on this account. See
+> [`09-BROKER-SPEC-REPORT.md`](09-BROKER-SPEC-REPORT.md) for the measured
+> numbers and §2 there for the corrections.
 
 ---
 
@@ -13,13 +21,13 @@ re-read live from MT5 in Phase 1 (`EX-13`) — these are working figures, not fi
 | Parameter | Value | Configurable |
 |---|---|---|
 | `RiskPercentPerTrade` | **10.0 %** of equity | ✅ Yes — per user / per account |
-| `MinimumDeposit` | **$10** accepted | ✅ Any amount accepted |
+| Starting deposit | **$100** | ✅ Any amount accepted |
 | Risk basis | **Equity**, not balance | — |
 | Recalculated | Per signal, from live equity | — |
 
-**Owner's intent, as stated:** *"risk 10% per trade of the equity, also any amount can be put but I
-prefer from 10 usd as a starting amount, and we can always adjust the risk percent — that should
-depend on the account users."*
+**Owner's intent, as stated:** *"risk 10% per trade of the equity… we can always adjust the risk
+percent — that should depend on the account users"*, and subsequently *"if 10 usd is not possible then
+we can do 100 usd"*.
 
 So: risk % is a **per-user setting**, 10 % is the default, and the system accepts any deposit. That is
 what gets built. The rest of this document is the engineering needed to make that work safely at small
@@ -27,10 +35,13 @@ account sizes, plus the facts you should know.
 
 ---
 
-## 2. ⚠ One thing you need to know before Phase 1
+## 2. ✅ Resolved: why the deposit is $100, not $10
 
 **A $10 account cannot place a trade at 10 % risk.** Not a design preference — an arithmetic
-collision with the broker's own minimum.
+collision with the broker's own minimum. The owner raised the deposit to **$100** once shown the
+figures below, which makes all four instruments feasible at a genuine 10 %. This section is retained
+because it is the evidence for that decision, and because the same arithmetic governs any future
+change to the risk % or deposit.
 
 10 % of $10 is **$1.00 of risk**. At 0.01 lot (the broker minimum, and already 1 oz of gold), $1.00 of
 risk means a **$1.00 stop distance = 100 points**. But Exness's XAUUSD **stops level is ~250 points
@@ -70,12 +81,66 @@ adding three guards so the arithmetic above can never silently hurt you:
    risk, the broker's minimum stop exceeds your risk budget. Minimum workable deposit at 10 % is
    ~$50, or lower the risk % / raise the deposit."* Your call, clearly informed.
 
-**My recommendation, stated once:** start the demo at **$100** rather than $10. It is what the SRS
-already specifies (§2), it supports the 5-position basket the SRS requires, and it leaves 10 % risk
-($10) comfortably above the broker's stop floor. $10 would force the system into refusing nearly every
-signal, which would look like a broken bot rather than a working risk control. **If you want $10
-anyway, say so and it ships that way** — the guards above mean it will fail safe and tell you why
-rather than do something dangerous.
+**Outcome: the deposit is $100.** At $100 the risk budget is $10.00 per trade, which clears the
+broker floor on every configured symbol:
+
+| Symbol | Usable stop | Costs | Implied risk at 10 % budget |
+|---|---|---|---|
+| XAUUSD | $2.50 | $2.50 | 2.5 % |
+| USOIL | $0.30 | $3.00 | 3.0 % |
+| BTCUSD | $80.00 | $0.80 | 0.8 % |
+| USTEC | 4.0 pts | $0.20 | 0.2 % |
+
+Headroom is comfortable even against realistic volatility-based stops: a $5 gold stop is 5 % of a
+$100 account, a $500 bitcoin stop is 5 %, a 100-point nasdaq stop is 5 %. Verify against your own
+broker data with `make ingest-specs SPECS=... EQUITY=100 RISK=10`.
+
+The three guards stay in place regardless of deposit size — they are what makes *any* configuration
+safe, and they are what will catch it if equity later drops below the feasible threshold through
+drawdown.
+
+---
+
+## 2b. Corrected: what actually constrains a small account
+
+Measured data changed the diagnosis. There is **no broker minimum stop** on this account
+(`stops_level = 0` on all four symbols), so the floor I cited against $10 did not exist. The real
+constraints, in order of how much they bite:
+
+| Constraint | Measured | Why it binds |
+|---|---|---|
+| **Overnight carry** | Gold long **−$0.63/night** per 0.01 lot | **6.3 % of a $10 risk budget per night**; 19 % over three nights. Decisive for any strategy that holds. |
+| **Spread × basket size** | Gold 5-position basket = **$1.00** | 10 % of a $10 account spent on entry alone, before any move |
+| **Realistic ATR stops** | not yet measured | A 2×-spread stop is placeable but gets noise-stopped; real stops are ATR-scaled and larger |
+| **Drawdown headroom** | — | Two 10 % losses at $10 leave too little equity for the gate to keep passing |
+| ~~Broker stop floor~~ | **0 — does not exist here** | My original stated reason. Wrong for this account. |
+
+$100 remains the right call; the reasoning above is the correct justification for it.
+
+---
+
+## 2c. Overnight carry must be charged
+
+Not in the original plan, and large enough to change conclusions. All four symbols use
+`swap_mode = POINTS`:
+
+| Symbol | Long $/night | Short $/night | Triple-swap day |
+|---|---|---|---|
+| **XAUUSDm** | **−$0.627** | $0.000 | **Wednesday** |
+| USOILm | $0.000 | −$0.434 | Friday |
+| BTCUSDm | −$0.118 | $0.000 | Friday |
+| USTECm | −$0.296 | $0.000 | Friday |
+
+Per minimum lot, per night; scales linearly with volume.
+
+Implications now built in:
+
+- `SymbolSpec.swap_cost_per_night()` computes it; the backtest cost model charges it.
+- An unimplemented `swap_mode` returns zero **and warns**, rather than silently reporting no cost.
+- **ICC's evaluation must include carry.** SCI holds positions 8–12 hours to several days; three
+  nights of gold carry is 19 % of a $10 risk budget before the market moves.
+- Oil's carry falls on the **short** side, opposite the other three — direction matters.
+- Gold rolls triple on **Wednesday**, the others Friday.
 
 ---
 

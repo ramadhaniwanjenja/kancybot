@@ -6,10 +6,11 @@ control surface for **Linux and Windows**.
 
 > **Project status: PHASE 1 — broker ground truth & skeleton.**
 >
-> Phase 0 (research, architecture, decisions) is complete. Phase 1 has started: the project
-> skeleton, the broker spec-dump tool and the risk-sizing core are in place and tested.
-> Awaiting a real `SpecDump` run against the Exness demo account to replace estimated
-> broker figures with measured ones.
+> Phase 0 (research, architecture, decisions) is complete. Phase 1 is well advanced: project
+> skeleton, broker spec-dump and history-export tools, risk-sizing core, candle loader with
+> data-quality validation, and **real measured broker specifications** from the Exness demo
+> (see [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md)). 117 tests passing.
+> Awaiting a `HistoryExport` run to measure ATR and spread distribution.
 >
 > Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates
 > Phase 5 only.
@@ -46,10 +47,10 @@ Symbol names are *patterns*; the broker's real suffixed names are resolved at st
 ```bash
 make setup          # create the venv, install with dev extras
 make check          # lint + strict type-check + full test suite
-make demo-report    # risk feasibility against ESTIMATED specs
+make demo-report EQUITY=100 RISK=10   # risk feasibility vs ESTIMATED specs
 
 # then, on the MT5 terminal: run mql5/Scripts/GoldAiTrader/SpecDump.mq5
-make ingest-specs SPECS=path/to/goldai_specs.json EQUITY=10 RISK=10
+make ingest-specs SPECS=path/to/goldai_specs.json EQUITY=100 RISK=10
 ```
 
 ## What the app does — four sections
@@ -92,6 +93,8 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/06-PRODUCT-MODULES.md`](docs/06-PRODUCT-MODULES.md) | **The four app sections** — scalping, ICC, news, signals — and how each maps to the SRS |
 | [`docs/07-RISK-POLICY.md`](docs/07-RISK-POLICY.md) | Risk policy, position sizing, and the small-account arithmetic |
 | [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) | **The four instruments**, per-symbol feasibility, portfolio risk, the oil news gap |
+| [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) | **MEASURED broker specifications** — real contract specs, spreads, swap, margin, sessions. Supersedes all estimates. |
+| [`docs/operations/`](docs/operations/) | Step-by-step guides for running the MT5 tools |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
 | [`docs/research/transcripts/`](docs/research/transcripts/) | Provenance for the ICC research evidence base (transcripts kept local, not published) |
@@ -121,12 +124,17 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
    the primary source and documented Koddz's differing rules separately rather than conflating them.
    → Resolved by ADR-005.
 
-5. **At $10 with 10 % risk, none of the four instruments is comfortably tradeable.** The budget is
-   $1.00 per trade; the broker's minimum stop alone costs $2.50 on gold and $3.00 on oil, and
-   bitcoin's spread is ~$40. Minimum equity for a genuine 10 % across all four is **~$30** on broker
-   floors alone, more once ATR-based stops are measured. Built as specified, with a per-symbol
-   feasibility gate that refuses and explains rather than trading at 3x the intended risk.
-   Details in `08-INSTRUMENTS.md` §3.
+5. **Measured broker data corrected three of my estimates.** `stops_level` is **0** on all four
+   symbols — there is no broker minimum stop distance on this account, so the floor I originally
+   cited against a $10 deposit did not exist. Gold and oil quote to **3 digits**, not 2. And my own
+   exporter had a timestamp bug. $100 is still the right deposit, but for better reasons: carry cost,
+   basket spread, realistic ATR stops and drawdown headroom. Full accounting in
+   `09-BROKER-SPEC-REPORT.md` §2.
+
+6. **Overnight carry is material and I had not quantified it.** Gold long costs **−$0.63 per night**
+   per 0.01 lot — **6.3 % of a $10 risk budget, every night**, and 19 % over three nights. ICC holds
+   positions for days by design, so carry has to be in any evaluation of it. Now modelled and
+   charged. Oil's carry falls on the *short* side; gold rolls triple on Wednesday, the others Friday.
 
 ---
 
@@ -151,17 +159,17 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | Instruments | `XAUUSD` · `USOIL` · `BTCUSD` · `USTEC` | owner decision, ADR-012 (SRS §2 was XAUUSD only) |
 | Platform | MetaTrader 5 | SRS §2 |
 | Broker | Exness Demo, **Hedging** | SRS §2 |
-| Starting balance | **$10** | owner decision (SRS §2 said $100) |
+| Starting balance | **$100** | owner decision, matches SRS §2 |
 | Risk per trade | **10 % of equity**, configurable per account | owner decision, ADR-010 |
 | Timeframe | M1 (momentum) · 4H markup + 1H entry (ICC) | SRS §2 · ADR-005 |
 | Max positions | 5 | SRS §2 |
 | Max combined volume | 0.05 lots | SRS §2 |
 | News blackout | 30 min before CPI / PPI / NFP / FOMC | SRS §5.4 |
 
-**At $10 with 10 % risk, the per-symbol feasibility gate will refuse most of these instruments** —
-the broker's minimum stop costs more than the risk budget allows. That is the risk control working,
-not a bug. See [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) §3 for the arithmetic and the
-deposit that would make each symbol tradeable.
+At **$100 with 10 % risk** the budget is $10.00 per trade and **all four instruments are feasible**
+with comfortable headroom — 2.5 % to 5 % actual risk against realistic stops. ($10 was tried first
+and refused by the arithmetic: the broker's minimum stop alone costs more than a $1.00 budget on gold
+and oil. See [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) §3.)
 
 All broker-specific values — contract size, tick value, stops level, margin, spread, filling modes,
 sessions — are **read live from MT5**, never assumed (SRS §2, requirement EX-13). Run

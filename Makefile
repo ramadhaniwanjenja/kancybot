@@ -15,7 +15,8 @@ PKG      := python
 TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-unit test-property lint types check ingest-specs clean
+.PHONY: help setup test test-unit test-property lint types check ingest-specs \
+        ingest-history real-report demo-report clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -58,6 +59,21 @@ ingest-specs:  ## Print the broker spec + risk feasibility report from a SpecDum
 		exit 1; }
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs "$(abspath $(SPECS))" \
 		--equity $(EQUITY) --risk $(RISK)
+
+# Usage:  make ingest-history HIST=path/to/goldai_history [ATR=1]
+ingest-history:  ## Validate an exported history folder and report quality (+ATR=1 for volatility)
+	@test -n "$(HIST)" || { \
+		echo "usage: make ingest-history HIST=path/to/goldai_history [ATR=1]"; \
+		echo; \
+		echo "Produce that folder by running mql5/Scripts/GoldAiTrader/HistoryExport.mq5"; \
+		echo "in MetaTrader 5; see docs/operations/running-historyexport.md."; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-history "$(abspath $(HIST))" \
+		$(if $(ATR),--atr,)
+
+real-report:  ## Feasibility report against the committed REAL broker fixture
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs \
+		tests/fixtures/specdump_exness_real.json --equity $(EQUITY) --risk $(RISK)
 
 demo-report:  ## Show the feasibility report against the ESTIMATED fixture
 	@echo "NOTE: estimated specs, not your broker's. Replace with a real SpecDump."

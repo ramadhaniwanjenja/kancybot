@@ -77,3 +77,11 @@ tmp/
 
 # Local Claude Code settings (machine-specific)
 .claude/
+
+# Raw SpecDump / HistoryExport output — contains the real account login.
+# This repository is PUBLIC. A sanitised copy (login redacted) lives at
+# python/tests/fixtures/specdump_exness_real.json and is safe to commit.
+goldai_specs.json
+goldai_history/
+*_specs.json
+!python/tests/fixtures/*.json

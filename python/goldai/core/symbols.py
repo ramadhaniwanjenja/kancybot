@@ -23,6 +23,7 @@ __all__ = [
     "SpecDump",
     "SymbolSpec",
     "load_spec_dump",
+    "normalize_gmt_offset",
 ]
 
 
@@ -101,6 +102,9 @@ class SymbolSpec:
     # Cost of carry — must be included in basket P/L (EX-9, EX-10)
     swap_long: float
     swap_short: float
+    swap_mode: str = "POINTS"
+    swap_rollover_3days: int = 3
+    """Weekday carrying triple swap. 0 = Sunday ... 3 = Wednesday, 5 = Friday."""
 
     # Live snapshot at dump time (indicative only; never used for decisions)
     bid: float | None = None
@@ -135,6 +139,40 @@ class SymbolSpec:
         # Fallback for an incomplete dump: assumes profit currency == account
         # currency, which holds for all four configured symbols on a USD account.
         return self.contract_size * lots
+
+    def swap_cost_per_night(self, lots: float, *, is_long: bool) -> float:
+        """Overnight carry in account currency. Negative = a cost to us.
+
+        Only ``swap_mode == "POINTS"`` is computed, which is what all four
+        configured symbols use on the live Exness demo. Any other mode returns
+        ``0.0`` and is surfaced by :meth:`SpecDump.warnings`, because silently
+        returning zero for a mode we have not implemented would understate
+        holding cost — the exact error this method exists to prevent.
+
+        Why this matters more than it looks: on the real account, gold's long
+        swap is **-627.4 points**, which at 0.01 lot is **-$0.63 per night**.
+        Against a $10 risk budget that is 6.3 % of the trade's entire risk
+        allowance, every night. Over three nights it reaches 19 %. A strategy
+        that holds positions — which ICC does by design — can be turned from
+        profitable to unprofitable by carry alone, so it is charged explicitly
+        in the backtest rather than ignored.
+        """
+        if self.swap_mode != "POINTS":
+            return 0.0
+        swap_points = self.swap_long if is_long else self.swap_short
+        # One point is worth `point * value_per_price_unit(lots)`.
+        return swap_points * self.point * self.value_per_price_unit(lots)
+
+    def swap_cost_over_nights(self, lots: float, *, is_long: bool, nights: int) -> float:
+        """Carry over ``nights``, ignoring which weekday the hold starts on.
+
+        A deliberate simplification: one night in the week is charged triple
+        (``swap_rollover_3days``), so the true cost depends on the calendar. This
+        returns the straight-line figure and the backtest applies the weekday
+        rule against real timestamps. Flagged here so the difference is not
+        mistaken for precision it does not have.
+        """
+        return self.swap_cost_per_night(lots, is_long=is_long) * nights
 
     def normalize_volume(self, lots: float) -> float:
         """Snap ``lots`` DOWN to a tradeable volume, or 0.0 if below minimum.
@@ -176,6 +214,8 @@ class SymbolSpec:
             filling_modes=tuple(m for m in filling.split(",") if m),
             swap_long=float(raw.get("swap_long", 0.0)),
             swap_short=float(raw.get("swap_short", 0.0)),
+            swap_mode=str(raw.get("swap_mode", "POINTS")),
+            swap_rollover_3days=int(raw.get("swap_rollover_3days", 3)),
             bid=_opt_float(raw.get("bid")),
             ask=_opt_float(raw.get("ask")),
             spread_points_now=_opt_float(raw.get("spread_points_now")),
@@ -233,11 +273,35 @@ class SpecDump:
                     f"{spec.symbol}: broker reports no FOK/IOC/BOC filling mode; "
                     "order requests must use ORDER_FILLING_RETURN."
                 )
+            if spec.swap_mode not in {"POINTS", "DISABLED"}:
+                out.append(
+                    f"{spec.symbol}: swap_mode is {spec.swap_mode}, which the carry "
+                    "calculation does not implement — holding cost would be "
+                    "understated as zero. Implement it before holding positions "
+                    "overnight on this symbol."
+                )
         return out
 
 
 def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
+
+
+def normalize_gmt_offset(raw_seconds: int) -> int:
+    """Round a raw server-minus-GMT difference to a real timezone offset.
+
+    The exporter reads ``TimeCurrent()`` and ``TimeGMT()`` a moment apart, so the
+    raw difference carries a second or two of noise — a real dump from a GMT+0
+    server reported ``-1``. Left uncorrected that shifts every converted
+    timestamp by a second, which silently misaligns bars against session and
+    news boundaries (risk P-5).
+
+    Real offsets are whole multiples of 15 minutes, so rounding to the nearest
+    900 seconds recovers the intended value. Applied on load as well as in the
+    exporter, so dumps already taken are handled correctly.
+    """
+    step = 900
+    return round(raw_seconds / step) * step
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -267,7 +331,7 @@ def load_spec_dump(path: str | Path) -> SpecDump:
 
     return SpecDump(
         generated_at_gmt=_parse_dt(raw.get("generated_at_gmt")),
-        server_gmt_offset_sec=int(raw.get("server_gmt_offset_sec", 0)),
+        server_gmt_offset_sec=normalize_gmt_offset(int(raw.get("server_gmt_offset_sec", 0))),
         account_currency=str(account.get("currency", "USD")),
         account_leverage=int(account.get("leverage", 0)),
         is_demo=bool(account.get("is_demo", False)),

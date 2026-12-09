@@ -60,6 +60,23 @@ string JBool(const string k, const bool v)   { return StringFormat("\"%s\":%s", 
 string JNull(const string k)                 { return StringFormat("\"%s\":null", k); }
 
 //+------------------------------------------------------------------+
+//| Broker server offset from GMT, in seconds.                       |
+//|                                                                  |
+//| TimeCurrent() and TimeGMT() are read at slightly different       |
+//| instants, so their raw difference carries a second or two of     |
+//| noise (a real dump produced -1 for a GMT+0 server). Real         |
+//| timezone offsets are whole multiples of 15 minutes, so rounding  |
+//| to the nearest 900s recovers the true value. Everything          |
+//| timestamped downstream depends on this (risk P-5).               |
+//+------------------------------------------------------------------+
+int ServerGmtOffsetSec()
+{
+   const int raw = (int)(TimeCurrent() - TimeGMT());
+   const int step = 900;
+   return (int)MathRound((double)raw / step) * step;
+}
+
+//+------------------------------------------------------------------+
 //| Enum decoding — raw ints are useless in a report.                |
 //+------------------------------------------------------------------+
 string CalcModeStr(const long m)
@@ -531,7 +548,7 @@ void OnStart()
    doc += JStr("generated_by", "GoldAiTrader/SpecDump 1.00") + ",";
    doc += JStr("generated_at_server", TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS)) + ",";
    doc += JStr("generated_at_gmt",    TimeToString(TimeGMT(),     TIME_DATE | TIME_SECONDS)) + ",";
-   doc += JInt("server_gmt_offset_sec", (long)(TimeCurrent() - TimeGMT())) + ",";
+   doc += JInt("server_gmt_offset_sec", (long)ServerGmtOffsetSec()) + ",";
    doc += JStr("terminal_build", IntegerToString(TerminalInfoInteger(TERMINAL_BUILD))) + ",";
    doc += StringFormat("\"account\":%s,", AccountJson());
    doc += StringFormat("\"symbols\":[%s]", symbolsJson);

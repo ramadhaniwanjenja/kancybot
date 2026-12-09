@@ -1,0 +1,460 @@
+{
+ "generated_by": "GoldAiTrader/SpecDump 1.00 (REAL broker data, account login redacted)",
+ "generated_at_server": "2026.12.09 23:08:13",
+ "generated_at_gmt": "2026.12.09 23:08:14",
+ "server_gmt_offset_sec": -1,
+ "terminal_build": "6380",
+ "account": {
+  "company": "Exness Technologies Ltd",
+  "server": "Exness-MT5Trial (redacted)",
+  "currency": "USD",
+  "login": 0,
+  "trade_mode": "DEMO",
+  "margin_mode": "RETAIL_HEDGING",
+  "leverage": 2000,
+  "balance": 100.0,
+  "equity": 100.0,
+  "margin_free": 100.0,
+  "margin_so_call": 60.0,
+  "margin_so_so": 0.0,
+  "trade_allowed": true,
+  "trade_expert": true,
+  "is_hedging": true,
+  "is_demo": true
+ },
+ "symbols": [
+  {
+   "pattern": "XAUUSD",
+   "resolved": true,
+   "symbol": "XAUUSDm",
+   "matches": "XAUUSDm,XAUUSD247m",
+   "description": "Gold vs US Dollar",
+   "path": "Standard\\Forex\\XAUUSDm",
+   "currency_base": "XAU",
+   "currency_profit": "USD",
+   "currency_margin": "XAU",
+   "digits": 3,
+   "point": 0.001,
+   "tick_size": 0.001,
+   "tick_value": 0.1,
+   "tick_value_profit": 0.1,
+   "tick_value_loss": 0.1,
+   "contract_size": 100.0,
+   "volume_min": 0.01,
+   "volume_max": 200.0,
+   "volume_step": 0.01,
+   "volume_limit": 0.0,
+   "stops_level": 0,
+   "freeze_level": 0,
+   "trade_mode": "FULL",
+   "calc_mode": "FOREX",
+   "filling_modes": "FOK,IOC",
+   "filling_mode_raw": 3,
+   "expiration_mode": 15,
+   "order_mode": 127,
+   "margin_initial": 0.0,
+   "margin_maintenance": 0.0,
+   "swap_mode": "POINTS",
+   "swap_long": -627.4,
+   "swap_short": 0.0,
+   "swap_rollover_3days": 3,
+   "bid": 3819.347,
+   "ask": 3819.547,
+   "spread_points_now": 200.0,
+   "spread_points_int": 200,
+   "spread_float": true,
+   "sessions": {
+    "sunday": [
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "monday": [
+     {
+      "from": "00:00",
+      "to": "21:58"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "tuesday": [
+     {
+      "from": "00:00",
+      "to": "21:58"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "wednesday": [
+     {
+      "from": "00:00",
+      "to": "21:58"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "thursday": [
+     {
+      "from": "00:00",
+      "to": "21:58"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "friday": [
+     {
+      "from": "00:00",
+      "to": "21:58"
+     }
+    ],
+    "saturday": []
+   },
+   "spread_samples": null,
+   "feasibility": {
+    "test_equity": 100.0,
+    "test_risk_pct": 10.0,
+    "risk_budget": 10.0,
+    "loss_per_price_unit_at_min_lot": 1.0,
+    "broker_min_stop_price": 0.0,
+    "broker_min_stop_cost": 0.0,
+    "max_affordable_stop_price": 10.0,
+    "margin_one_min_lot": 1.91,
+    "implied_risk_pct_at_min_stop": 0.0,
+    "min_equity_for_target_risk": 0.0,
+    "stop_feasible": true,
+    "margin_feasible": true
+   }
+  },
+  {
+   "pattern": "USOIL",
+   "resolved": true,
+   "symbol": "USOILm",
+   "matches": "USOILm",
+   "description": "Crude Oil",
+   "path": "Standard\\Energies\\USOILm",
+   "currency_base": "USD",
+   "currency_profit": "USD",
+   "currency_margin": "USD",
+   "digits": 3,
+   "point": 0.001,
+   "tick_size": 0.001,
+   "tick_value": 1.0,
+   "tick_value_profit": 1.0,
+   "tick_value_loss": 1.0,
+   "contract_size": 1000.0,
+   "volume_min": 0.01,
+   "volume_max": 100.0,
+   "volume_step": 0.01,
+   "volume_limit": 0.0,
+   "stops_level": 0,
+   "freeze_level": 0,
+   "trade_mode": "FULL",
+   "calc_mode": "CFDLEVERAGE",
+   "filling_modes": "FOK,IOC",
+   "filling_mode_raw": 3,
+   "expiration_mode": 15,
+   "order_mode": 127,
+   "margin_initial": 0.0,
+   "margin_maintenance": 0.0,
+   "swap_mode": "POINTS",
+   "swap_long": 0.0,
+   "swap_short": -43.4,
+   "swap_rollover_3days": 5,
+   "bid": 81.591,
+   "ask": 81.605,
+   "spread_points_now": 14.0,
+   "spread_points_int": 14,
+   "spread_float": true,
+   "sessions": {
+    "sunday": [
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "monday": [
+     {
+      "from": "00:00",
+      "to": "21:59"
+     },
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "tuesday": [
+     {
+      "from": "00:00",
+      "to": "21:59"
+     },
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "wednesday": [
+     {
+      "from": "00:00",
+      "to": "21:59"
+     },
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "thursday": [
+     {
+      "from": "00:00",
+      "to": "21:59"
+     },
+     {
+      "from": "23:01",
+      "to": "24:00"
+     }
+    ],
+    "friday": [
+     {
+      "from": "00:00",
+      "to": "21:57"
+     }
+    ],
+    "saturday": []
+   },
+   "spread_samples": null,
+   "feasibility": {
+    "test_equity": 100.0,
+    "test_risk_pct": 10.0,
+    "risk_budget": 10.0,
+    "loss_per_price_unit_at_min_lot": 10.0,
+    "broker_min_stop_price": 0.0,
+    "broker_min_stop_cost": 0.0,
+    "max_affordable_stop_price": 1.0,
+    "margin_one_min_lot": 0.41,
+    "implied_risk_pct_at_min_stop": 0.0,
+    "min_equity_for_target_risk": 0.0,
+    "stop_feasible": true,
+    "margin_feasible": true
+   }
+  },
+  {
+   "pattern": "BTCUSD",
+   "resolved": true,
+   "symbol": "BTCUSDm",
+   "matches": "BTCUSDm,BTCUSDTm",
+   "description": "Bitcoin vs US Dollar",
+   "path": "Standard\\Crypto\\BTCUSDm",
+   "currency_base": "BTC",
+   "currency_profit": "USD",
+   "currency_margin": "BTC",
+   "digits": 2,
+   "point": 0.01,
+   "tick_size": 0.01,
+   "tick_value": 0.01,
+   "tick_value_profit": 0.01,
+   "tick_value_loss": 0.01,
+   "contract_size": 1.0,
+   "volume_min": 0.01,
+   "volume_max": 200.0,
+   "volume_step": 0.01,
+   "volume_limit": 0.0,
+   "stops_level": 0,
+   "freeze_level": 0,
+   "trade_mode": "FULL",
+   "calc_mode": "FOREX",
+   "filling_modes": "FOK,IOC",
+   "filling_mode_raw": 3,
+   "expiration_mode": 15,
+   "order_mode": 127,
+   "margin_initial": 0.0,
+   "margin_maintenance": 0.0,
+   "swap_mode": "POINTS",
+   "swap_long": -1176.9,
+   "swap_short": 0.0,
+   "swap_rollover_3days": 5,
+   "bid": 50277.52,
+   "ask": 50283.92,
+   "spread_points_now": 640.0,
+   "spread_points_int": 640,
+   "spread_float": true,
+   "sessions": {
+    "sunday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "monday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "tuesday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "wednesday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "thursday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "friday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ],
+    "saturday": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "spread_samples": null,
+   "feasibility": {
+    "test_equity": 100.0,
+    "test_risk_pct": 10.0,
+    "risk_budget": 10.0,
+    "loss_per_price_unit_at_min_lot": 0.01,
+    "broker_min_stop_price": 0.0,
+    "broker_min_stop_cost": 0.0,
+    "max_affordable_stop_price": 1000.0,
+    "margin_one_min_lot": 0.25,
+    "implied_risk_pct_at_min_stop": 0.0,
+    "min_equity_for_target_risk": 0.0,
+    "stop_feasible": true,
+    "margin_feasible": true
+   }
+  },
+  {
+   "pattern": "USTEC",
+   "resolved": true,
+   "symbol": "USTECm",
+   "matches": "USTEC_x100m,USTECm",
+   "description": "US Tech 100 Index",
+   "path": "Standard\\Indices\\USTECm",
+   "currency_base": "USD",
+   "currency_profit": "USD",
+   "currency_margin": "USD",
+   "digits": 2,
+   "point": 0.01,
+   "tick_size": 0.01,
+   "tick_value": 0.01,
+   "tick_value_profit": 0.01,
+   "tick_value_loss": 0.01,
+   "contract_size": 1.0,
+   "volume_min": 0.05,
+   "volume_max": 500.0,
+   "volume_step": 0.01,
+   "volume_limit": 0.0,
+   "stops_level": 0,
+   "freeze_level": 0,
+   "trade_mode": "FULL",
+   "calc_mode": "CFDLEVERAGE",
+   "filling_modes": "FOK,IOC",
+   "filling_mode_raw": 3,
+   "expiration_mode": 15,
+   "order_mode": 127,
+   "margin_initial": 0.0,
+   "margin_maintenance": 0.0,
+   "swap_mode": "POINTS",
+   "swap_long": -591.6,
+   "swap_short": 0.0,
+   "swap_rollover_3days": 5,
+   "bid": 27004.25,
+   "ask": 27005.15,
+   "spread_points_now": 90.0,
+   "spread_points_int": 90,
+   "spread_float": true,
+   "sessions": {
+    "sunday": [
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "monday": [
+     {
+      "from": "00:00",
+      "to": "22:00"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "tuesday": [
+     {
+      "from": "00:00",
+      "to": "22:00"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "wednesday": [
+     {
+      "from": "00:00",
+      "to": "22:00"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "thursday": [
+     {
+      "from": "00:00",
+      "to": "22:00"
+     },
+     {
+      "from": "23:00",
+      "to": "24:00"
+     }
+    ],
+    "friday": [
+     {
+      "from": "00:00",
+      "to": "21:55"
+     }
+    ],
+    "saturday": []
+   },
+   "spread_samples": null,
+   "feasibility": {
+    "test_equity": 100.0,
+    "test_risk_pct": 10.0,
+    "risk_budget": 10.0,
+    "loss_per_price_unit_at_min_lot": 0.05,
+    "broker_min_stop_price": 0.0,
+    "broker_min_stop_cost": 0.0,
+    "max_affordable_stop_price": 200.0,
+    "margin_one_min_lot": 0.68,
+    "implied_risk_pct_at_min_stop": 0.0,
+    "min_equity_for_target_risk": 0.0,
+    "stop_feasible": true,
+    "margin_feasible": true
+   }
+  }
+ ]
+}

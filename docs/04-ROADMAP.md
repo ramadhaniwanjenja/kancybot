@@ -61,21 +61,22 @@ approval remains outstanding but gates Phase 5 alone — Phases 1–4 and 6–7 
 | Property tests for the 7 account-safety invariants | ✅ Done — 30 tests passing |
 | Ingest CLI producing the Phase 1 feasibility report | ✅ Done — `make ingest-specs` |
 | `.env.example`, no secrets in git | ✅ Done |
-| **Run `SpecDump.mq5` on the real Exness demo** | ⏳ **Needs you** (see below) |
-| Measure spread distribution by session/weekday, per symbol | ⏳ After the dump |
-| Measure M1/H1 ATR per symbol → ATR-relative thresholds | ⏳ After the dump |
+| **Run `SpecDump.mq5` on the real Exness demo** | ✅ Done 2026-12-09 — `09-BROKER-SPEC-REPORT.md` |
+| History export tool + candle loader + data-quality validation | ✅ Done — `HistoryExport.mq5`, `goldai/core/candles.py` |
+| Overnight carry (swap) modelling | ✅ Done — significant finding, see report §5 |
+| **Run `HistoryExport.mq5`** | ⏳ **Needs you** — `docs/operations/running-historyexport.md` |
+| Measure spread distribution by session/weekday, per symbol | ⏳ After the history export |
+| Measure M1/H1 ATR per symbol → ATR-relative thresholds | ⏳ After the history export |
 | Historical data download for all four symbols, `available_at` populated, gap/DST validation | ⏳ Next |
 | DB migrations for `symbol_specs`, `candles`, `signals` | ⏳ Next |
 
 ### What I need from you to finish Phase 1
 
-1. Open MetaTrader 5 on the Exness demo account.
-2. Put `mql5/Scripts/GoldAiTrader/SpecDump.mq5` in `MQL5/Scripts/`, compile (F7), and run it on any
-   chart. It is **read-only** — it places no orders and modifies nothing.
-3. Send me `MQL5/Files/goldai_specs.json`.
+`SpecDump` is done. The remaining input is the **history export** — follow
+[`docs/operations/running-historyexport.md`](operations/running-historyexport.md).
 
-That single file replaces every estimated number in these documents with your broker's real figures,
-and tells us definitively which of the four symbols are tradeable at $10.
+That gives us measured ATR and spread distribution per symbol, which converts the last five risk
+thresholds from estimates into arithmetic and closes the Phase 1 gate.
 
 **Exit gate:** a written **Broker Specification Report** with real measured numbers, and the
 `derive in Phase 1` risk thresholds from [`07-RISK-POLICY.md`](07-RISK-POLICY.md) §4 proposed *as

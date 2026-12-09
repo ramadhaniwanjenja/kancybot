@@ -1,6 +1,14 @@
 # Instruments
 
-Version 0.1 · 2026-12-09 · Owner decision: trade **gold, oil, bitcoin and nasdaq**
+Version 0.2 · 2026-12-09 · Owner decisions: trade **gold, oil, bitcoin and nasdaq**; deposit **$100**
+
+> ⚠️ **SUPERSEDED BY MEASURED DATA.** The broker figures in this document were
+> *estimates* used during planning. Real specifications were captured on
+> 2026-12-09 and three of my estimates were wrong — most importantly
+> **`stops_level` is 0 on all four symbols**, so no broker minimum stop distance
+> exists on this account. See
+> [`09-BROKER-SPEC-REPORT.md`](09-BROKER-SPEC-REPORT.md) for the measured
+> numbers and §2 there for the corrections.
 
 ---
 
@@ -43,7 +51,9 @@ Not a complaint — a planning fact, so the roadmap stays honest.
 
 ---
 
-## 3. ⚠ Feasibility at $10 with 10 % risk
+## 3. Feasibility: why the deposit is $100
+
+### 3a. ⚠ The $10 problem (resolved — deposit raised to $100)
 
 $10 equity at 10 % risk = **$1.00 budget per trade**. Here is what $1.00 buys, using the
 **estimated** specs in `python/tests/fixtures/specdump_estimated.json`:
@@ -58,40 +68,68 @@ $10 equity at 10 % risk = **$1.00 budget per trade**. Here is what $1.00 buys, u
 Reproduce with `make demo-report`. Replace with your broker's real figures via
 `make ingest-specs SPECS=...`.
 
-### What "usable stop" means
+#### What "usable stop" means
 
 The broker's minimum stop distance alone **understates** the constraint. BTC and USTEC report
 `stops_level = 0`, which makes them look tradeable at any size — but BTC's spread is ~$40, and a stop
 tighter than the spread is hit by the spread itself at the moment of entry. So feasibility tests
 against `max(broker floor, 2 × spread)`.
 
-### What "technically OK" does NOT mean
+#### What "technically OK" does NOT mean
 
 BTC passing at an $80 stop is a *technical* pass, not a sensible one. Bitcoin routinely moves $500+
 in a session; an $80 stop would be noise-stopped almost immediately. **Feasibility against realistic,
 volatility-based stops needs measured ATR per symbol — the other half of the Phase 1 deliverable.**
 Expect BTC and USTEC to join gold and oil in the "refuse" column once real ATR is in.
 
-### The honest summary
+#### Why $10 was abandoned
 
 At **$10 with 10 % risk, gold and oil cannot be traded at all**, and bitcoin/nasdaq only at stops far
 tighter than their volatility supports. Minimum equity to trade *all four* at a genuine 10 % is
-**~$30** on broker floors alone, and higher once ATR-based stops are measured.
+**~$30** on broker floors alone, and higher once ATR-based stops are measured. **The owner raised the
+deposit to $100 on seeing these figures** — see §3b for the configuration now in force.
 
 **Lowering the risk % makes this strictly worse** — a smaller budget buys a smaller stop, pushing
 further below the broker's floor. The only levers are more equity, or accepting the higher implied
 risk shown above.
 
-### What the system does about it
+### 3b. ✅ Feasibility at $100 with 10 % risk — the configuration now in force
+
+Budget is **$10.00** per trade, which clears every broker floor:
+
+| Symbol | Budget | Usable stop | Costs | Implied risk | Verdict |
+|---|---|---|---|---|---|
+| **XAUUSD** | $10.00 | $2.50 | $2.50 | 2.5 % | ✅ feasible |
+| **USOIL** | $10.00 | $0.30 | $3.00 | 3.0 % | ✅ feasible |
+| **BTCUSD** | $10.00 | $80.00 | $0.80 | 0.8 % | ✅ feasible |
+| **USTEC** | $10.00 | 4.0 pts | $0.20 | 0.2 % | ✅ feasible |
+
+And against *realistic* volatility-based stops rather than broker minimums, the headroom still holds:
+
+| Symbol | Realistic M1 stop | Risk at min lot | % of $100 |
+|---|---|---|---|
+| XAUUSD | $5.00 | $5.00 | 5 % |
+| USOIL | $0.30 | $3.00 | 3 % |
+| BTCUSD | $500 | $5.00 | 5 % |
+| USTEC | 100 pts | $5.00 | 5 % |
+
+Reproduce with `make demo-report EQUITY=100 RISK=10`. These are still *estimated* specs — the real
+figures arrive with the SpecDump.
+
+### 3c. What the system does regardless of deposit size
 
 Built as instructed, and honest at runtime:
 
+The guards below are not specific to $10 — they are what makes **any** deposit safe, and what will
+catch the same problem if equity falls below the feasible threshold through drawdown:
+
 1. **Per-symbol feasibility is assessed at startup** and surfaced in the UI before any strategy runs.
-2. **Infeasible symbols are refused, not silently traded** at 3x the intended risk. `RiskGate` cites
-   the reason (`stop_below_broker_floor`, `stop_below_spread`, `risk_budget_too_small`).
+2. **Infeasible symbols are refused, not silently traded** at several times the intended risk.
+   `RiskGate` cites the reason (`stop_below_broker_floor`, `stop_below_spread`,
+   `risk_budget_too_small`).
 3. **The refusal message is actionable** — it states the minimum deposit that would make that symbol
    work at the configured risk.
-4. The same code gives a genuine 10 % the moment the account is funded; nothing needs rewriting.
+4. Nothing needs rewriting when the deposit changes; the same code yields a genuine 10 % at $100.
 
 ---
 

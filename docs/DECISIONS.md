@@ -190,7 +190,21 @@ than we can accumulate.
 ## ADR-010 · 2026-12-09 · Accepted (owner decision)
 
 **Decision:** **`RiskPercentPerTrade` = 10 % of equity by default, configurable per account.** Any
-deposit amount is accepted; the owner's preferred starting amount is **$10**. Resolves Q4.
+deposit amount is accepted. Resolves Q4.
+
+**AMENDED 2026-12-09:** starting deposit is **$100**, not $10. The owner initially specified $10, was
+shown that the broker's minimum stop costs more than a $1.00 risk budget allows on gold and oil, and
+chose $100. At $100 all four instruments are feasible at a genuine 10 % risk — verified, see table
+below. The guards remain in place regardless, because they are what makes any deposit size safe.
+
+| Symbol | Budget | Usable stop | Costs | Implied risk | At $100 |
+|---|---|---|---|---|---|
+| XAUUSD | $10.00 | $2.50 | $2.50 | 2.5 % | ✅ feasible |
+| USOIL | $10.00 | $0.30 | $3.00 | 3.0 % | ✅ feasible |
+| BTCUSD | $10.00 | $80.00 | $0.80 | 0.8 % | ✅ feasible |
+| USTEC | $10.00 | 4.0 pts | $0.20 | 0.2 % | ✅ feasible |
+
+This also restores agreement with SRS §2, which specified $100 from the start.
 
 Accompanied by three engineering guards, added because the arithmetic requires them:
 

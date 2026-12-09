@@ -32,6 +32,23 @@ input bool   InpForceDownload  = true;                              // Wait for 
 #define DOWNLOAD_SLEEP_MS  250
 
 //+------------------------------------------------------------------+
+//| Broker server offset from GMT, in seconds.                       |
+//|                                                                  |
+//| TimeCurrent() and TimeGMT() are read at slightly different       |
+//| instants, so their raw difference carries a second or two of     |
+//| noise (a real dump produced -1 for a GMT+0 server). Real         |
+//| timezone offsets are whole multiples of 15 minutes, so rounding  |
+//| to the nearest 900s recovers the true value. Everything          |
+//| timestamped downstream depends on this (risk P-5).               |
+//+------------------------------------------------------------------+
+int ServerGmtOffsetSec()
+{
+   const int raw = (int)(TimeCurrent() - TimeGMT());
+   const int step = 900;
+   return (int)MathRound((double)raw / step) * step;
+}
+
+//+------------------------------------------------------------------+
 //| Timeframe name <-> enum                                          |
 //+------------------------------------------------------------------+
 ENUM_TIMEFRAMES TfFromString(const string s)
@@ -190,7 +207,7 @@ void OnStart()
       PrintFormat("NOTE: raise Tools > Options > Charts > 'Max bars in chart' to Unlimited "
                   "for deeper M1 history. Currently capped at %I64d.", maxBarsSetting);
 
-   const int gmtOffset = (int)(TimeCurrent() - TimeGMT());
+   const int gmtOffset = ServerGmtOffsetSec();
    PrintFormat("Broker server time = GMT%+.1f  (all exported timestamps use server time)",
                gmtOffset / 3600.0);
 
