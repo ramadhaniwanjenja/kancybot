@@ -1,6 +1,6 @@
 # Phased Development Roadmap
 
-Version 0.1 · 2026-12-09 · **Proposal for review**
+Version 0.2 · 2026-12-09 · **Phase 0 complete — Phase 1 ready to start**
 
 Ordering follows your brief §10 and the SRS §11, reconciled. Where they differ, the SRS's own closing
 principle governs: *"Build a reliable, testable trading system first. Add AI learning only after the
@@ -28,18 +28,19 @@ its gate passes. No phase starts before its predecessor's gate is signed off by 
 | Q3 ICC vs M1 scalping → **ICC analysis-only** | ✅ ADR-007 |
 | Q5 Control surface → **web + Tauri desktop (Linux/Windows)** | ✅ ADR-002 |
 | Q6 MT5 host → **split: Linux native + Windows VPS** | ✅ ADR-001 |
-| Initialise git; commit docs as the baseline | ⏳ Next |
-| **Q4 — momentum risk-per-trade % and real starting balance** | ⏳ **Blocked on you** |
-| Q7 — basket directionality under Hedging | ⏳ Blocks Phase 2 only |
-| Q8 — economic calendar source | ⏳ Blocks Phase 6 only |
-| **Review and approve `02-ICC-RESEARCH-SPEC.md`** | ⏳ **Blocked on you** (gates Phase 5) |
+| Q4 Risk per trade → **10 % of equity, configurable per account** | ✅ ADR-010 |
+| Q7 Basket directionality → **one directional basket at a time** | ✅ ADR-006 |
+| Q8 News data → **MT5 calendar + BLS + FRED** (all free, verified) | ✅ ADR-009 |
+| Q9–Q11 transport / database / local pre-filter | ✅ ADR-003/004/011 |
+| Product module map — the four app sections | ✅ `06-PRODUCT-MODULES.md` |
+| Risk policy and position sizing | ✅ `07-RISK-POLICY.md` |
+| Initialise git; commit docs; add remote | ✅ Done |
+| **Review and approve `02-ICC-RESEARCH-SPEC.md`** | ⏳ **Blocked on you** (gates Phase 5 only) |
 
-**Exit gate:** ✅ five of eight blocking questions answered and recorded as ADRs. Remaining: Q4
-(needed for Phase 1's threshold derivation), plus ICC spec approval (needed for Phase 5). Q7 and Q8
-are scoped to later phases and do not hold up Phase 1.
+**Exit gate: ✅ PASSED.** All eleven blocking questions answered and recorded as ADRs. ICC spec
+approval remains outstanding but gates Phase 5 alone — Phases 1–4 and 6–7 are unblocked.
 
-**Ready to start Phase 1 as soon as Q4 is answered** — or immediately, if you confirm I should derive
-the thresholds from measured broker data and bring them to you for sign-off.
+**→ Phase 1 can start now.**
 
 ---
 
@@ -56,9 +57,19 @@ the thresholds from measured broker data and bring them to you for sign-off.
 - Historical data: download XAUUSD M1/M5/M15/H1/H4/D1 for the longest reliable span available, with
   `available_at` populated. Validate for gaps, duplicates and DST artefacts.
 
-**Exit gate:** a written **Broker Specification Report** with real measured numbers, and the ten
-`UNSPECIFIED` risk thresholds (RM-4…RM-12) proposed *as arithmetic derived from those numbers* for
-your sign-off. Data quality report passes.
+**Exit gate:** a written **Broker Specification Report** with real measured numbers, and the
+`derive in Phase 1` risk thresholds from [`07-RISK-POLICY.md`](07-RISK-POLICY.md) §4 proposed *as
+arithmetic derived from those numbers* for your sign-off. Data quality report passes.
+
+**Specifically to confirm in this phase, because the risk policy depends on them:**
+
+- The **real stops level** for XAUUSD on your Exness demo account — the ~250 points / $2.50 figure
+  used throughout `07-RISK-POLICY.md` came from a web source and must be read from the terminal.
+- The **real leverage** granted, which decides whether a 5-position basket is openable at all at your
+  chosen deposit (at $10 it needs 94.5 % of equity as margin even at 1:2000).
+- The **measured spread distribution** by session and weekday, which sets `MaxSpread` and tells us how
+  much of a basket target is eaten by cost.
+- The **measured M1 and H1 ATR**, which converts basket targets from guesses into ATR multiples.
 
 > This phase is what converts §9 of the ICC spec from an argument into a settled decision — once we
 > have real ATR and spread distributions, the correct lot size, stop distances and basket thresholds

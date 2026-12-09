@@ -1,6 +1,6 @@
 # SRS Analysis — Understanding, Requirements Inventory, Conflicts
 
-Version 0.1 · 2026-12-09
+Version 0.2 · 2026-12-09 (conflicts resolved)
 Source of truth: *GOLD AI TRADER — Software Requirements Specification v1.0* (Google Doc, read in full)
 
 ---
@@ -19,8 +19,9 @@ before creating") is satisfied; rule §11.1's concern about overwriting existing
 The only files now present are the documents in `docs/` produced by this analysis, plus the research
 transcripts in `docs/research/transcripts/`. **No application code has been written.**
 
-Recommendation: initialise git before any code lands, so that model versions, parameter changes and
-strategy revisions are traceable (SRS §6 requires traceability).
+✅ Git initialised and these documents committed as the Phase 0 baseline, so model versions,
+parameter changes and strategy revisions are traceable from here on (SRS §6 requires traceability).
+Remote: `github.com/ramadhaniwanjenja/kancybot`.
 
 ---
 
@@ -110,10 +111,16 @@ and implementation stay aligned (your rule §11.18).
 | RM-13 | Daily loss accounts for **realized AND floating** losses | §3.7 | — |
 | RM-14 | On limit breach: stop new trades + follow configured liquidation policy | §3.7 | Policy itself **UNSPECIFIED** |
 
-All ten `UNSPECIFIED` values are listed in SRS §12 "Outstanding Requirements" and in
-`docs/OPEN-QUESTIONS.md`. Per your rule §11 ("do not hardcode unconfirmed financial thresholds as
-final settings") these will ship as **clearly-marked provisional defaults requiring sign-off**, never
-as silent constants.
+All ten `UNSPECIFIED` values are listed in SRS §12 "Outstanding Requirements". They are now carried
+in [`07-RISK-POLICY.md`](07-RISK-POLICY.md) §4, where each is marked either as a proposed default or
+as **derive in Phase 1** — meaning it will be computed from measured broker data (real spread
+distribution, real ATR, real stops level, real margin) and brought to you as arithmetic rather than a
+guess. Per your rule §11 ("do not hardcode unconfirmed financial thresholds as final settings") none
+ships as a silent constant; each is an EA input with its provisional status marked in the config.
+
+**Risk sizing is now decided** (ADR-010): `RiskPercentPerTrade` = **10 % of equity**, configurable
+per account, with a pre-flight feasibility check, a basket-level cap and a hard cap. See
+[`07-RISK-POLICY.md`](07-RISK-POLICY.md).
 
 ### 3.3 Momentum scalping engine — SRS §3.2–§3.4
 
@@ -204,8 +211,9 @@ is demonstrated.
 
 ## 4. Conflicts, ambiguities and gaps requiring your decision
 
-These are the items where two readings would produce materially different software. Blocking items
-are marked ⛔.
+These are the items where two readings would produce materially different software.
+**All blocking items are now resolved** — see [`DECISIONS.md`](DECISIONS.md) for the reasoning behind
+each, and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md) for what remains.
 
 | ID | Issue | Detail | Status |
 |---|---|---|---|
@@ -214,10 +222,10 @@ are marked ⛔.
 | **C-3** ✅ | **$100 account cannot carry ICC risk** | At 0.01 lot (the broker minimum) a structurally-correct ICC stop of $20–40 risks **20–40 % of a $100 account**. There is no smaller size available. | **Resolved by ADR-007** — ICC never sizes a position. Momentum sizing remains Q4. |
 | **C-4** ✅ | **Desktop vs mobile** | SRS §7 + your brief §3.D specify an **Android + iOS mobile app**. Your closing message asks for **Linux and Windows** versions. These are different platforms and different amounts of work. | **Resolved:** responsive web + Tauri desktop (Linux/Windows); native mobile deferred, not cancelled ([ADR-002](DECISIONS.md)) |
 | **C-5** ✅ | **MT5 + Python on Linux** | The official `MetaTrader5` PyPI package ships **only `win_amd64` wheels** (verified: v5.0.6231, nine wheels, all `win_amd64`). MT5 itself runs on Linux only under Wine, via MetaQuotes' own script. Python→MT5 on Linux requires a Wine bridge. This shapes the whole architecture. | **Resolved:** split deployment — Linux native throughout, MT5 + EA on a Windows VPS, no Wine in the money path ([ADR-001](DECISIONS.md)) |
-| **C-6** ⛔ | **"One directional basket" vs Hedging + both directions** | §3.5 says "one directional basket at a time", but §2 sets Hedging mode and §3.3/§3.4 define both BUY and SELL. Does this mean (a) all basket positions share one direction and no opposite basket may open until it closes, or (b) simultaneous long and short baskets are permitted? Reading (a) is the safer interpretation and the one I will assume unless told otherwise. | Q7 |
-| **C-7** | **Basket granularity vs thresholds in whole dollars** | At the 0.05-lot cap, **$1 of gold movement = $5.00 P/L = 5 % of a $100 account**. Whole-dollar basket targets correspond to sub-dollar gold moves and will trigger on noise. Round-trip spread on a full 5-position basket is ~$0.75–$2.00. | Q4 |
+| **C-6** ✅ | **"One directional basket" vs Hedging + both directions** | §3.5 says "one directional basket at a time", but §2 sets Hedging mode and §3.3/§3.4 define both BUY and SELL. Does this mean (a) all basket positions share one direction and no opposite basket may open until it closes, or (b) simultaneous long and short baskets are permitted? Reading (a) is the safer interpretation. | **Resolved:** reading (a) — one directional basket at a time; opposing baskets off by default ([ADR-006](DECISIONS.md)) |
+| **C-7** ✅ | **Basket granularity vs thresholds in whole dollars** | At the 0.05-lot cap, **$1 of gold movement = $5.00 P/L = 5 % of a $100 account**. Whole-dollar basket targets correspond to sub-dollar gold moves and will trigger on noise. Round-trip spread on a full 5-position basket is ~$0.75–$2.00. | **Resolved:** thresholds expressed in ATR / % of equity with the USD equivalent displayed; values derived from measured broker data in Phase 1 ([`07-RISK-POLICY.md`](07-RISK-POLICY.md) §4) |
 | **C-8** | **Duplicate section numbering in the SRS** | There are two sections numbered **§6** ("Learning and Performance Improvement" and "System Working Flow"). Cosmetic, but I will renumber the second to §6B in all traceability references to avoid ambiguity. | Non-blocking, flagging only |
-| **C-9** | **Economic calendar data source unspecified** | MT5's built-in calendar is broker-dependent, not guaranteed present, and **is not available in the Strategy Tester historically**, so news-aware backtests need an external historical calendar. §5.2 also requires *historical surprise* data. No source named. | Q8 |
+| **C-9** ✅ | **Economic calendar data source unspecified** | MT5's built-in calendar is broker-dependent, not guaranteed present, and **is not available in the Strategy Tester historically**, so news-aware backtests need an external historical calendar. §5.2 also requires *historical surprise* data. No source named. | **Resolved:** MT5 calendar archived to our DB + BLS + FRED; MQL5 calendar confirmed unavailable in the Strategy Tester (error 4014), so news-aware backtests run against our own archive ([ADR-009](DECISIONS.md)) |
 | **C-10** | **"Confidence score" and "scenario probabilities" undefined** | §4.4 and §5.3 require numeric confidence/probabilities. Without a defined, calibrated basis these become decorative numbers — which §5.3 itself forbids ("calibrated against historical data where possible"). I will not emit a number I cannot justify; I will instead emit component sub-scores plus an explicit calibration status. | Non-blocking, design decision |
 | **C-11** | **Emergency stop "accessible at all times"** | If the control surface is a mobile/desktop app talking to a backend, and the backend or network is down, the emergency stop is not accessible. Needs a second, local path (EA-level kill switch file / MT5 global variable) that works with no network. | Non-blocking, I will design both paths |
 | **C-12** | **Hedging + basket + MT5 netting assumptions** | Basket accounting must be correct under Hedging (independent tickets). Also note Exness XAUUSD has a non-zero **stops level** (reported ~250 points = $2.50) which sets a floor on SL/TP distance — must be read live, and will reject some tight scalp stops outright. | Non-blocking, will handle in EX-13 |

@@ -110,12 +110,129 @@ $800–2,000 for 2 % risk per trade at a $20–40 stop.
 
 ---
 
-### Queued decisions (proposed, not yet accepted)
+## ADR-003 · 2026-12-09 · Accepted (default, owner delegated)
 
-| ID | Decision | Proposed | Blocked on |
-|---|---|---|---|
-| ADR-003 | Python↔MQL5 transport | HTTPS `WebRequest` + HMAC + TTL | Q9 (default, proceeding) |
-| ADR-004 | Database engine | PostgreSQL (SQLite for dev) | Q10 (default, proceeding) |
-| ADR-006 | Basket directionality under Hedging | One directional basket at a time | Q7 |
-| ADR-008 | Risk threshold derivation method | Derive from measured broker data in Phase 1 | Q4 |
-| ADR-009 | Economic calendar source | Undecided | Q8 |
+**Decision:** Python→MQL5 transport is **HTTPS via MQL5 `WebRequest`**, carrying an **HMAC-signed,
+TTL-stamped** signal envelope. Python never places an order.
+
+**Why:** Native to MQL5, TLS by default, works across machines (required by ADR-001's split
+deployment), and needs no unmanaged DLL. Polling latency of ~100 ms–1 s is irrelevant at ICC
+timeframes and acceptable for M1 given the EA's local momentum pre-filter (ADR-011).
+
+**Rejected:** Python driving orders through the `MetaTrader5` package (violates P1 — puts Python in the
+money path, and is Windows-only). ZeroMQ/named pipes via DLL (requires "Allow DLL imports", a security
+hole, for latency we do not need). Shared files (kept **only** as the local kill-switch path).
+
+---
+
+## ADR-004 · 2026-12-09 · Accepted (default, owner delegated)
+
+**Decision:** **PostgreSQL** for the backend; **SQLite** for local development and the EA-side journal.
+
+**Why:** Concurrent writers, real timestamp/numeric types, and partitioning for candle and tick data.
+SQLite keeps single-machine development and offline backtesting frictionless.
+
+---
+
+## ADR-006 · 2026-12-09 · Accepted (owner delegated: "do what's best")
+
+**Decision:** **One directional basket at a time.** All positions in a basket share a direction, and
+no opposite-direction basket may open until the current one has closed. Hedging mode is used for its
+independent position tickets, not to run simultaneous long and short baskets. Resolves Q7.
+
+**Why:** SRS §3.5 says "one directional basket at a time" explicitly; §2's Hedging requirement is
+about ticket handling, not about netting-off opposing exposure. Simultaneous opposing baskets would
+also make "combined basket P/L" ambiguous, which is the quantity every basket exit rule in §3.6
+depends on — and would pay spread twice to hold a net-flat position.
+
+**Rejected:** Simultaneous long and short baskets. Available later as a config flag if you want it,
+but off by default and not in the validated path.
+
+**Revisit if:** you want to hedge an open basket rather than close it.
+
+---
+
+## ADR-009 · 2026-12-09 · Accepted (owner delegated)
+
+**Decision:** Economic calendar data comes from a **hybrid** of three free sources. Resolves Q8.
+
+| Source | Role | Verified |
+|---|---|---|
+| **MT5 built-in calendar** (`CalendarValueHistory`, `CalendarValueLast`) | Primary live source: event schedule, `prev_value`, `revised_prev_value`, `forecast_value`, `actual_value`, importance level. Archived continuously into `news_events` with `available_at`. | ✅ `MqlCalendarValue` confirmed to carry all four value fields plus `HasForecastValue()`/`HasActualValue()` helpers; `ENUM_CALENDAR_EVENT_IMPORTANCE` provides a HIGH tier for filtering |
+| **BLS public API v2** (`api.bls.gov`) | Authoritative historical actuals and revisions for CPI, PPI, NFP | ✅ Tested live, no API key required, returned CPI-U series successfully |
+| **FRED** (`api.stlouisfed.org`) | Cross-check and macro context (PAYEMS, fed funds target) | ✅ Reachable; requires a **free** API key |
+
+**Why:** Free, no licence risk, no vendor commitment made on your behalf, and the MT5 calendar is
+already present in the terminal we are running. BLS and FRED are the issuing authorities, so they are
+the most reliable possible source for actuals.
+
+**Critical constraint this works around:** MQL5 calendar functions **do not work in the Strategy
+Tester** — they return error 4014 `FUNCTION_NOT_ALLOWED` because they need a live server connection.
+This is why the architecture archives calendar data into our own database as it arrives: news-aware
+backtesting runs in the **Python** engine against our archive, never against the MT5 calendar.
+
+**Declared gap — historical consensus forecasts.** BLS and FRED publish *actuals*, not the consensus
+*forecast* that existed beforehand. Forecast history is what commercial vendors sell. Consequences,
+stated plainly rather than papered over:
+- **Going forward**, forecasts are captured from the MT5 calendar as events approach, so our own
+  forecast history accumulates from the moment this is deployed.
+- **Backwards**, pre-deployment surprise analysis (SRS §5.2 "historical surprises") will be limited by
+  whatever forecast history the broker's calendar feed exposes. Where forecast data is missing, the
+  surprise metric is reported as **unavailable**, not estimated.
+- If you later want deep forecast history, that needs a paid vendor and I will bring you options with
+  licence terms and pricing rather than commit the cost.
+
+**Revisit if:** calibrated scenario probabilities (SRS §5.3) turn out to need more forecast history
+than we can accumulate.
+
+---
+
+## ADR-010 · 2026-12-09 · Accepted (owner decision)
+
+**Decision:** **`RiskPercentPerTrade` = 10 % of equity by default, configurable per account.** Any
+deposit amount is accepted; the owner's preferred starting amount is **$10**. Resolves Q4.
+
+Accompanied by three engineering guards, added because the arithmetic requires them:
+
+1. **Pre-flight feasibility check** — if `equity × risk%` is below the cost of the broker's minimum
+   stop, the EA **refuses to trade** and reports the minimum deposit that would work at the configured
+   risk %. It never silently widens the stop or oversizes the lot.
+2. **`MaxBasketRiskPercent`** (proposed default 20 %) — a separate portfolio-level cap, so 5 positions
+   at 10 % each cannot put 50 % of equity at risk.
+3. **`RiskPercentHardCap`** (proposed default 25 %) — prevents a mistyped risk figure.
+
+**Why guards are needed rather than just the number:** 10 % of $10 is $1.00 of risk, which at 0.01 lot
+(1 oz) means a $1.00 stop = 100 points. Exness's XAUUSD stops level is ~250 points ($2.50), so the
+*tightest stop the broker allows* already risks **25 %** of a $10 account. Minimum viable equity at
+10 % risk is **$25** arithmetically, **~$50** with headroom for spread and slippage. Separately, a full
+5-position basket is $18,900 notional, needing 94.5 % of a $10 account as margin even at 1:2000 — so
+$10 supports about one position, not five. Full workings in
+[`07-RISK-POLICY.md`](07-RISK-POLICY.md) §2.
+
+**Owner was advised** that a $100 demo start (as SRS §2 already specifies) keeps 10 % risk comfortably
+above the broker's floor and supports the required 5-position basket. The decision on starting amount
+remains the owner's; the guards ensure a small account fails safe and explains itself rather than
+behaving dangerously.
+
+**Rejected:** Silently reducing the effective risk % to fit the broker floor (hides the problem);
+silently widening the stop (changes the strategy without saying so); blocking small deposits outright
+(contradicts the owner's explicit instruction that any amount be accepted).
+
+---
+
+## ADR-011 · 2026-12-09 · Accepted (default, owner delegated)
+
+**Decision:** The EA runs a **local momentum pre-filter** and uses Python for **confirmation**, rather
+than waiting on Python for every entry decision. Resolves Q11.
+
+**Why:** Satisfies M1 latency without putting a network round-trip on the critical path, and keeps the
+EA useful when Python is unavailable (P2) — it simply stops confirming, and therefore stops entering,
+rather than stalling. Risk checks always run locally and first.
+
+---
+
+### Remaining open
+
+*None blocking.* All owner decisions are recorded. The only outstanding item is **approval of
+[`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)**, which gates Phase 5 (ICC analyzer) and nothing
+else.

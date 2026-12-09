@@ -6,8 +6,22 @@ a database of record, a secure backend API, and a control surface for Linux and 
 > **Project status: PHASE 0 — research and architecture. No application code has been written yet.**
 >
 > This repository currently contains analysis and specification documents only.
-> Five of eight blocking decisions are settled (see [`docs/DECISIONS.md`](docs/DECISIONS.md));
-> the rest are in [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md).
+> **All blocking decisions are settled** ([`docs/DECISIONS.md`](docs/DECISIONS.md)). The one
+> outstanding item is approval of the ICC research spec, which gates Phase 5 only.
+> Next up: **Phase 1 — broker ground truth and project skeleton.**
+
+## What the app does — four sections
+
+Full detail in [`docs/06-PRODUCT-MODULES.md`](docs/06-PRODUCT-MODULES.md).
+
+| | Section | SRS |
+|---|---|---|
+| **1** | **Scalping** — automated M1 momentum trading, basket-managed. *The only section that places trades.* | Module One, §3 |
+| **2** | **ICC Strategy** — SCI's Indication → Correction → Continuation on 4H/1H as chart markup, levels and alerts. Analysis only. | Module Two, §4.2 |
+| **3** | **News Analyzer** — CPI / PPI / NFP / FOMC. Protects the scalper via blackout windows; informs you via scenarios. | Module Three, §5 |
+| **4** | **Trading Signals** — one unified feed of every setup from any strategy, including the ones that were rejected and why. | §4.4 |
+
+Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user-facing section.
 
 ## Decisions in force
 
@@ -17,6 +31,9 @@ a database of record, a secure backend API, and a control surface for Linux and 
 | **Control surface** | Responsive **web dashboard** + **Tauri desktop app for Linux and Windows**. Native mobile deferred, not cancelled. ([ADR-002](docs/DECISIONS.md)) |
 | **ICC methodology** | **SCI** (`@tradesbysci`) is the methodology of record; **4H markup + 1H entry**. Koddz's variants ship as configurable alternatives. ([ADR-005](docs/DECISIONS.md)) |
 | **ICC role** | **Analysis-only** — signals, chart markup, levels and alerts. It does not place trades. The M1 momentum engine is the only executing strategy. ([ADR-007](docs/DECISIONS.md)) |
+| **Risk** | **10 % of equity per trade**, configurable per account; any deposit accepted. Guarded by a pre-flight feasibility check, a basket-level cap and a hard cap. ([ADR-010](docs/DECISIONS.md), [`docs/07-RISK-POLICY.md`](docs/07-RISK-POLICY.md)) |
+| **Basket** | **One directional basket at a time** under Hedging. ([ADR-006](docs/DECISIONS.md)) |
+| **News data** | MT5 built-in calendar (archived to our DB) + **BLS** + **FRED**. All free, all verified reachable. ([ADR-009](docs/DECISIONS.md)) |
 
 ---
 
@@ -29,8 +46,11 @@ a database of record, a secure backend API, and a control surface for Linux and 
 | [`docs/03-ARCHITECTURE.md`](docs/03-ARCHITECTURE.md) | Component architecture, the Linux/Windows platform constraint, transport design, database schema, project structure |
 | [`docs/04-ROADMAP.md`](docs/04-ROADMAP.md) | Phased roadmap with an exit gate per phase |
 | [`docs/05-RISKS-AND-TESTING.md`](docs/05-RISKS-AND-TESTING.md) | Risk register, testing strategy, failure-injection suite, reporting standards |
-| [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | **Decisions needed from the project owner** — 8 blocking, 9 with defaults |
-| [`docs/research/transcripts/`](docs/research/transcripts/) | Primary-source evidence base for the ICC research |
+| [`docs/06-PRODUCT-MODULES.md`](docs/06-PRODUCT-MODULES.md) | **The four app sections** — scalping, ICC, news, signals — and how each maps to the SRS |
+| [`docs/07-RISK-POLICY.md`](docs/07-RISK-POLICY.md) | Risk policy, position sizing, and the small-account arithmetic |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
+| [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
+| [`docs/research/transcripts/`](docs/research/transcripts/) | Provenance for the ICC research evidence base (transcripts kept local, not published) |
 
 ---
 

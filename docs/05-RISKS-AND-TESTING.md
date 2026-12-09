@@ -1,6 +1,6 @@
 # Technical Risks & Testing Requirements
 
-Version 0.1 · 2026-12-09
+Version 0.2 · 2026-12-09
 
 ---
 
@@ -12,7 +12,7 @@ Severity = impact if it goes wrong undetected. Ordered worst-first.
 
 | ID | Risk | Severity | Why it happens | Mitigation |
 |---|---|---|---|---|
-| **F-1** | **Position size is too large for the account at the broker minimum.** 0.01 lot XAUUSD = 1 oz, so $1 of gold movement = $1.00 = **1 % of a $100 account**. A 20-point ICC stop risks 20 %. There is no smaller lot. | 🔴 Critical | Gold's dollar volatility vs the smallest tradeable unit | Decide account size / risk budget before any strategy is tuned (Q3/Q4). Cap risk-per-trade in `RiskGate` as a hard limit, and refuse to open if the required stop implies more than the cap. |
+| **F-1** | **Position size is too large for the account at the broker minimum.** 0.01 lot XAUUSD = 1 oz, so $1 of gold movement = $1.00 = **1 % of a $100 account**. A 20-point ICC stop risks 20 %. There is no smaller lot. | 🔴 Critical | Gold's dollar volatility vs the smallest tradeable unit | **Resolved by ADR-007 + ADR-010:** ICC is analysis-only, and `RiskPercentPerTrade` (10 %, configurable) is a hard limit in `RiskGate`. The EA **refuses to open** when the required stop implies more than the cap, rather than oversizing. |
 | **F-2** | **Basket limits fire on noise.** At the 0.05-lot cap, $1 of gold movement = $5.00 = 5 % of the account. A $5 basket target is one dollar of gold movement. | 🔴 Critical | Thresholds expressed in whole USD against a high-dollar-volatility instrument | Express basket thresholds in **ATR or % of equity**, with the USD value computed and displayed. Validate against measured M1 ATR from Phase 1. |
 | **F-3** | **Trading costs exceed the edge.** 5 positions × 0.01 lot at $0.25 spread = **$1.25 round-trip**; the basket must earn $0.25 of gold movement just to break even. | 🔴 Critical | Scalping small targets with multiple positions | Cost model built from *measured* spread distribution, not advertised spreads. Report gross **and** net in every backtest. Hard `max_spread` gate. |
 | **F-4** | Insufficient margin to open the full basket. 0.05 lot = **$18,900 notional**; at 1:500 that is $37.80 = 38 % of a $100 account, at 1:100 it is $189 and impossible. | 🟠 High | High-notional instrument, small account | Read margin requirement live (EX-13); pre-flight margin check before every order; refuse rather than partially fill a basket. |
@@ -22,6 +22,9 @@ Severity = impact if it goes wrong undetected. Ordered worst-first.
 | **F-8** | Emergency stop unreachable when the backend or network is down. | 🔴 Critical | Single remote control path | Dual-path kill switch (C-11): remote command **and** local MT5 global variable / sentinel file. |
 | **F-9** | Accidental live trading during development. | 🔴 Critical | One wrong config value | Demo-only guard: EA refuses to trade unless the account is demo, unless a live-mode input is explicitly set *and* a separate authorisation token is present. Default is refuse. |
 | **F-10** | Stale signal acted on after Python dies. | 🟠 High | No expiry | TTL in the signal envelope (P3); EA rejects expired signals and logs the rejection. |
+| **F-11** | **Account too small for the configured risk % to be expressible.** At 10 % risk, a $10 account affords a $1.00 stop, but the broker's minimum stop is $2.50 — so the tightest legal stop already risks 25 %. | 🔴 Critical | Broker minimum stop distance exceeds the risk budget at small equity | Pre-flight feasibility check (ADR-010): refuse to trade and report the minimum workable deposit at the configured risk %. Never silently widen the stop or oversize the lot. See [`07-RISK-POLICY.md`](07-RISK-POLICY.md) §2. |
+| **F-12** | **Correlated basket stop-out multiplies per-trade risk.** 5 positions at 10 % each = 50 % of equity at risk; same-direction XAUUSD positions do stop out together. | 🔴 Critical | Per-trade risk applied without a portfolio-level cap | Separate `MaxBasketRiskPercent` cap (proposed 20 %), enforced in `RiskGate` independently of per-trade risk. |
+| **F-13** | **Lot size rounded up**, silently exceeding the risk budget. | 🟠 High | Naive rounding to `volume_step` | Always `floor` to `volume_step`; if the result is below `volume_min`, refuse the trade. Unit-tested on both sides of every step boundary. |
 
 ### 1.2 Strategy / research risks
 
@@ -46,7 +49,7 @@ Severity = impact if it goes wrong undetected. Ordered worst-first.
 | **P-3** | Terminal/VPS downtime leaves positions unmanaged. | 🟠 High | Server-side SL on **every** position so the broker protects us with the terminal off. Never rely on EA-side virtual stops alone. |
 | **P-4** | `WebRequest` blocks the EA tick, delaying risk checks. | 🟠 High | Risk checks run **before** any network call, every tick; network calls are bounded, low-frequency and never on the critical path. |
 | **P-5** | Broker server time vs UTC vs local time confusion corrupting daily-loss windows, sessions and news blackouts. | 🟠 High | Store both; derive all day/session boundaries from **broker server time**; explicit DST tests. |
-| **P-6** | MT5 Strategy Tester has **no historical economic calendar**, so news-aware backtests silently skip blackouts. | 🟡 Medium | External historical calendar with `available_at` (Q8); news-aware backtesting runs in the Python engine, not the MT5 tester. |
+| **P-6** | MT5 Strategy Tester has **no historical economic calendar**, so news-aware backtests silently skip blackouts. | 🟡 Medium | **Confirmed:** MQL5 calendar calls return error 4014 `FUNCTION_NOT_ALLOWED` in the tester. Mitigated per ADR-009 — MT5 calendar data is archived into our DB with `available_at` as it arrives, and news-aware backtesting runs in the Python engine against that archive, never against the MT5 tester. |
 | **P-7** | Credential leakage (broker login, API keys) into git or logs. | 🔴 Critical | `.env.example` only; secrets never committed; log redaction; credentials never leave the MT5 host; pre-commit secret scan. |
 | **P-8** | Symbol name differs from `XAUUSD` on the account (e.g. suffixed, or a 24/7 variant). | 🟡 Medium | Resolve the symbol from the terminal at startup; fail loudly if ambiguous. |
 | **P-9** | Exness demo spreads/fills are more favourable than live, flattering results. | 🟠 High | State this limitation in every report; model costs conservatively; demo forward-test results are evidence of *correctness*, weaker evidence of *profitability*. |

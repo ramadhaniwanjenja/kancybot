@@ -1,6 +1,6 @@
 # System Architecture & Project Structure
 
-Version 0.1 · 2026-12-09 · **Proposal for review — no code written yet**
+Version 0.2 · 2026-12-09 · **All architectural decisions accepted — no code written yet**
 
 ---
 
@@ -23,7 +23,7 @@ Version 0.1 · 2026-12-09 · **Proposal for review — no code written yet**
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│  CONTROL SURFACE   (Linux + Windows desktop, and/or mobile — pending Q5)     │
+│  CONTROL SURFACE    Linux + Windows desktop (Tauri) + responsive web         │
 │  start/stop · analysis-only mode · config · live positions · basket P/L      │
 │  daily perf · history · signals · S/R · news · notifications · EMERGENCY STOP│
 └───────────────────────────────┬──────────────────────────────────────────────┘
@@ -82,7 +82,7 @@ still honour the local kill switch. This is a named test case, not an aspiration
 
 ---
 
-## 3. ⚠ Linux + Windows: the central technical constraint
+## 3. ✅ Linux + Windows: the central technical constraint
 
 You asked for Linux and Windows versions. Here is the verified situation.
 
@@ -332,12 +332,13 @@ shared fixtures, because a backtest that ignores live risk limits is worse than 
 |---|---|---|
 | A-1 | Deployment topology (§3.3) | ✅ **Split deployment** — Linux native + Windows VPS for MT5 ([ADR-001](DECISIONS.md)) |
 | A-2 | Control surface (§6) | ✅ **Responsive web + Tauri desktop (Linux/Windows); mobile deferred** ([ADR-002](DECISIONS.md)) |
-| A-3 | Transport (§4) | 🔶 **HTTPS `WebRequest` + HMAC + TTL** — default, proceeding (Q9) |
-| A-4 | Database | 🔶 **PostgreSQL**, SQLite for local dev — default, proceeding (Q10) |
-| A-5 | EA runs a local momentum pre-filter? | 🔶 **Yes — local pre-filter + Python confirmation**, so M1 latency and P2 are both satisfied (Q11) |
-| A-6 | Economic calendar data source | ⛔ Undecided — C-9 / Q8. Does not block Phases 1–5. |
+| A-3 | Transport (§4) | ✅ **HTTPS `WebRequest` + HMAC + TTL**; Python never places orders ([ADR-003](DECISIONS.md)) |
+| A-4 | Database | ✅ **PostgreSQL**; SQLite for local dev ([ADR-004](DECISIONS.md)) |
+| A-5 | EA runs a local momentum pre-filter? | ✅ **Yes — local pre-filter + Python confirmation**, so M1 latency and P2 are both satisfied ([ADR-011](DECISIONS.md)) |
+| A-6 | Economic calendar data source | ✅ **MT5 built-in calendar (archived to our DB) + BLS public API + FRED** — all free, all verified reachable ([ADR-009](DECISIONS.md)) |
 | A-7 | ICC execution | ✅ **Analysis-only.** ICC emits signals/alerts; `RiskGate` rejects ICC-tagged signals by strategy tag ([ADR-007](DECISIONS.md)) |
-| A-8 | Basket directionality under Hedging | ⛔ Assuming one directional basket at a time — Q7. Blocks `BasketManager` in Phase 2 only. |
+| A-8 | Basket directionality under Hedging | ✅ **One directional basket at a time**; opposing baskets available as a config flag but off by default ([ADR-006](DECISIONS.md)) |
+| A-9 | Risk sizing | ✅ **10 % of equity per trade, configurable per account**, with pre-flight feasibility check, basket-level cap and hard cap ([ADR-010](DECISIONS.md), [`07-RISK-POLICY.md`](07-RISK-POLICY.md)) |
 
 ### 8.1 Where ADR-007 lands in the component map
 
