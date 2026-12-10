@@ -70,11 +70,13 @@ CReconciler     g_reconciler;
 CSignalIntake   g_intake;
 CScalperV2      g_scalper;
 
-//--- Forward declaration: OnTick submits signals before this is defined.
+//--- Forward declarations: OnTick calls these before they are defined.
 void SubmitSignal(const SignalFetch &fetch, const int index,
                   const bool emergency, const bool news_blackout,
                   const string news_reason, const bool session_open,
                   const bool in_rollover);
+void TallyScalpRejection(const string reason);
+void ReportScalpRejections();
 
 RiskCounters    g_counters;
 string          g_symbols[];        // resolved broker names
@@ -355,6 +357,15 @@ int OnInit()
 
       Print("  GOLD AI TRADER: scalping engine ON for ", g_symbol_count,
             " symbol(s). Watch for 'scalp_signal' lines.");
+      if(g_cfg.scalp_ignore_time_filters)
+         Print("  GOLD AI TRADER: TIME FILTERS IGNORED (plumbing test) - both the "
+               "scalper's and the EA's session/rollover windows are bypassed for "
+               "ENTRIES. Turn this off for any run whose result matters.");
+      else
+         Print("  GOLD AI TRADER: time filters ENFORCED - scalper ",
+               g_cfg.scalp_session_start_utc, ":00-", g_cfg.scalp_session_end_utc,
+               ":00 UTC, EA session ", InpSessionStartHour, ":00-",
+               InpSessionEndHour, ":00 server. Nothing trades outside those.");
      }
 
    //--- Reconcile BEFORE the first tick (EX-15, EX-16) ------------------
@@ -468,15 +479,23 @@ void OnTick()
    //--- Say WHY if no entry will be attempted. Four gates can silently stop
    //--- one, and until now the only way to tell which was to read the source.
    //--- Throttled to once a minute so it informs rather than spams.
+   //--- The plumbing-test switch bypasses the EA's own time windows too.
+   //--- Demo only: the EA refuses live accounts outright, and this changes
+   //--- nothing about position management, only whether an entry is attempted.
+   const bool ignore_time = g_cfg.scalping_enabled &&
+                            g_cfg.scalp_ignore_time_filters;
+   const bool entry_session  = session_open || ignore_time;
+   const bool entry_rollover = in_rollover  && !ignore_time;
+
    string idle = "";
    if(emergency)            idle = "emergency stop engaged";
    else if(daily_breached)  idle = "daily loss limit reached";
-   else if(!session_open)
+   else if(!entry_session)
       idle = StringFormat("outside the EA trading session (%02d:00-%02d:00 "
                           "server time; now %s)",
                           InpSessionStartHour, InpSessionEndHour,
                           TimeToString(TimeCurrent(), TIME_MINUTES));
-   else if(in_rollover)
+   else if(entry_rollover)
       idle = StringFormat("inside the EA rollover window (%02d:00-%02d:00 "
                           "server time)",
                           InpRolloverStartHour, InpRolloverEndHour);
@@ -504,10 +523,24 @@ void OnTick()
         {
          SpecRefreshQuote(g_specs[s]);
          const SignalFetch local = g_scalper.Evaluate(s, g_specs[s]);
+
          if(local.have_signal)
+           {
             SubmitSignal(local, s, emergency, news_blackout, news_reason,
-                         session_open, in_rollover);
+                         entry_session, entry_rollover);
+            continue;
+           }
+
+         //--- Tally WHY, rather than discarding it.
+         //
+         //--- Evaluate() computes a reason for every bar it declines, and the
+         //--- first version threw it away. "Nothing is happening" and "the RSI
+         //--- band rejected 58 of the last 60 bars" look identical from
+         //--- outside, and only one of them is a problem.
+         TallyScalpRejection(local.reject_reason);
         }
+
+      ReportScalpRejections();
      }
 
    //--- Signal source B: the network endpoint (Python, ADR-003).
@@ -530,7 +563,63 @@ void OnTick()
    }
 
    SubmitSignal(fetch, index, emergency, news_blackout, news_reason,
-                session_open, in_rollover);
+                entry_session, entry_rollover);
+}
+
+//+------------------------------------------------------------------+
+//| Rejection tally for the local scalper.                           |
+//|                                                                  |
+//| The scalper declines most bars by design - EMA alignment, an RSI |
+//| band, a candle body minimum, a volatility band, a breakout, and  |
+//| a cost floor. Silence is therefore the EXPECTED output, which is |
+//| exactly why silence has to be explained: an engine waiting       |
+//| patiently and an engine wired up wrong look the same.            |
+//|                                                                  |
+//| Counts are reported once a minute and then reset, so the line    |
+//| shows what the LAST minute was waiting on.                       |
+//+------------------------------------------------------------------+
+string   g_scalp_reason[];
+int      g_scalp_count[];
+int      g_scalp_reasons   = 0;
+datetime g_last_scalp_report = 0;
+
+void TallyScalpRejection(const string reason)
+{
+   if(StringLen(reason) == 0 || reason == SCALP_OK) return;
+
+   for(int i = 0; i < g_scalp_reasons; i++)
+      if(g_scalp_reason[i] == reason) { g_scalp_count[i]++; return; }
+
+   ArrayResize(g_scalp_reason, g_scalp_reasons + 1);
+   ArrayResize(g_scalp_count,  g_scalp_reasons + 1);
+   g_scalp_reason[g_scalp_reasons] = reason;
+   g_scalp_count[g_scalp_reasons]  = 1;
+   g_scalp_reasons++;
+}
+
+void ReportScalpRejections()
+{
+   if(g_scalp_reasons == 0) return;
+   if(TimeCurrent() - g_last_scalp_report < 60) return;
+   g_last_scalp_report = TimeCurrent();
+
+   string json  = "";
+   string human = "";
+   int    total = 0;
+   for(int i = 0; i < g_scalp_reasons; i++)
+   {
+      if(i > 0) { json += ","; human += ", "; }
+      json  += StringFormat("\"%s\":%d", g_scalp_reason[i], g_scalp_count[i]);
+      human += StringFormat("%s=%d", g_scalp_reason[i], g_scalp_count[i]);
+      total += g_scalp_count[i];
+   }
+
+   g_journal.Info("scalp_waiting", json);
+   Print("  GOLD AI TRADER: no setup yet (", total, " bars declined) - ", human);
+
+   ArrayResize(g_scalp_reason, 0);
+   ArrayResize(g_scalp_count,  0);
+   g_scalp_reasons = 0;
 }
 
 //+------------------------------------------------------------------+
