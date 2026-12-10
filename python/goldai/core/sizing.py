@@ -258,6 +258,8 @@ def size_position(
     stop_loss: float,
     *,
     allow_stop_widening: bool = False,
+    spread_price: float = 0.0,
+    spread_multiple: float = 2.0,
 ) -> SizingResult:
     """Size one trade to risk exactly ``risk_pct`` of ``equity``, or refuse.
 
@@ -267,11 +269,18 @@ def size_position(
         risk_pct: Risk budget as a percentage of equity.
         entry: Intended entry price.
         stop_loss: Intended stop price. Direction is inferred from the sign.
-        allow_stop_widening: If the requested stop is inside the broker's floor,
+        allow_stop_widening: If the requested stop is inside the usable floor,
             widen it to the floor instead of refusing. **Defaults to False and
             should stay False** — widening silently changes the strategy's
             risk/reward profile. Exposed only so the behaviour can be measured
             in backtests rather than argued about.
+        spread_price: Current spread in price units. Required for correctness on
+            this broker: ``stops_level`` is **0** on all four symbols, so the
+            broker imposes no minimum stop at all and the spread is the only
+            real floor. Without it a $0.10 gold stop would be accepted and then
+            stopped out instantly by the $0.24 spread.
+        spread_multiple: How many spreads a stop must clear. Matches
+            :func:`assess_feasibility` so the two cannot disagree.
 
     Returns:
         A :class:`SizingResult`. ``lots == 0.0`` always means refuse, and
@@ -286,7 +295,10 @@ def size_position(
         return _refuse(spec, requested, Infeasible.TRADING_RESTRICTED)
 
     budget = equity * risk_pct / 100.0
-    floor = spec.min_stop_price
+    # The usable floor is whichever binds: the broker's declared minimum, or the
+    # spread. On this account stops_level is 0, so the spread is the only floor
+    # there is — see docs/09-BROKER-SPEC-REPORT.md §2.1.
+    floor = max(spec.min_stop_price, spread_price * spread_multiple)
 
     stop = requested
     clamped = False

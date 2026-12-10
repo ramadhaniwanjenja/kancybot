@@ -102,6 +102,13 @@ class SymbolSpec:
     # Cost of carry — must be included in basket P/L (EX-9, EX-10)
     swap_long: float
     swap_short: float
+
+    # Margin. The broker publishes 0.0 on this account, meaning margin derives
+    # from leverage rather than a per-symbol override; the EA asks the server via
+    # OrderCalcMargin, which is authoritative (F-4).
+    margin_initial: float = 0.0
+    margin_maintenance: float = 0.0
+
     swap_mode: str = "POINTS"
     swap_rollover_3days: int = 3
     """Weekday carrying triple swap. 0 = Sunday ... 3 = Wednesday, 5 = Friday."""
@@ -212,6 +219,8 @@ class SymbolSpec:
             trade_mode=str(raw["trade_mode"]),
             calc_mode=str(raw["calc_mode"]),
             filling_modes=tuple(m for m in filling.split(",") if m),
+            margin_initial=float(raw.get("margin_initial", 0.0)),
+            margin_maintenance=float(raw.get("margin_maintenance", 0.0)),
             swap_long=float(raw.get("swap_long", 0.0)),
             swap_short=float(raw.get("swap_short", 0.0)),
             swap_mode=str(raw.get("swap_mode", "POINTS")),
