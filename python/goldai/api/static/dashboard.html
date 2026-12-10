@@ -206,10 +206,22 @@ function esc(value) {
 
 // ----------------------------------------------------------- emergency stop
 
+// Which state the ACTION controls were last built for: null, true or false.
+//
+// The poller calls renderStop() every 5 seconds. Rebuilding the controls on
+// every call destroys and recreates the #confirm input, wiping whatever the
+// operator has typed — so "RESUME TRADING" was being sent as an empty string
+// unless they typed and clicked inside the 5-second gap. The status LINE is
+// safe to redraw (it holds no inputs); the CONTROLS are rebuilt only on an
+// actual state change.
+let stopControlsFor = null;
+
 function renderStop(halt) {
   const panel = document.getElementById("stop-panel");
   const state = document.getElementById("stop-state");
   const actions = document.getElementById("stop-actions");
+  const rebuild = stopControlsFor !== halt.halt;
+  stopControlsFor = halt.halt;
 
   if (halt.halt) {
     panel.classList.add("engaged");
@@ -217,23 +229,31 @@ function renderStop(halt) {
       '<span class="pill bad">ENGAGED</span> ' +
       '<span>' + esc(halt.reason) + '</span>' +
       (halt.engaged_at ? ' <span class="muted">since ' + esc(halt.engaged_at) + '</span>' : "");
-    actions.innerHTML =
-      '<div class="row">' +
-      '<input type="text" id="confirm" placeholder="type: RESUME TRADING">' +
-      '<button class="resume" onclick="clearStop()">Clear stop</button>' +
-      '</div>' +
-      '<p class="muted" style="font-size:13px;margin:8px 0 0">' +
-      'The phrase is required so a stray click cannot resume trading.</p>';
+    if (rebuild) {
+      actions.innerHTML =
+        '<div class="row">' +
+        '<input type="text" id="confirm" placeholder="type: RESUME TRADING"' +
+        ' autocomplete="off" spellcheck="false">' +
+        '<button class="resume" onclick="clearStop()">Clear stop</button>' +
+        '</div>' +
+        '<p class="muted" style="font-size:13px;margin:8px 0 0">' +
+        'The phrase is required so a stray click cannot resume trading.</p>' +
+        '<p id="stop-err" class="err" style="margin:8px 0 0"></p>';
+    }
   } else {
     panel.classList.remove("engaged");
     state.innerHTML =
       '<span class="pill ok">not engaged</span> ' +
       '<span class="muted">trading permitted by this gate</span>';
-    actions.innerHTML =
-      '<div class="row" style="margin-bottom:10px">' +
-      '<input type="text" id="reason" placeholder="reason (recorded)">' +
-      '</div>' +
-      '<button class="danger" onclick="engageStop()">EMERGENCY STOP</button>';
+    if (rebuild) {
+      actions.innerHTML =
+        '<div class="row" style="margin-bottom:10px">' +
+        '<input type="text" id="reason" placeholder="reason (recorded)"' +
+        ' autocomplete="off">' +
+        '</div>' +
+        '<button class="danger" onclick="engageStop()">EMERGENCY STOP</button>' +
+        '<p id="stop-err" class="err" style="margin:8px 0 0"></p>';
+    }
   }
 
   const paths = (halt.paths_live || []);
@@ -250,22 +270,40 @@ function renderStop(halt) {
 async function engageStop() {
   const reason = (document.getElementById("reason").value || "").trim()
     || "engaged from the dashboard";
+  showStopError("");
   try {
+    stopControlsFor = null;   // force a rebuild into the engaged state
     renderStop(await api("/emergency-stop", {
       method: "POST", body: JSON.stringify({ reason })
     }));
     loadEvents();
-  } catch (e) { alert("Could not engage: " + e.message); }
+  } catch (e) { showStopError("Could not engage: " + e.message); }
+}
+
+function showStopError(message) {
+  const box = document.getElementById("stop-err");
+  if (box) { box.textContent = message; }
 }
 
 async function clearStop() {
-  const confirmation = document.getElementById("confirm").value || "";
+  const field = document.getElementById("confirm");
+  // Trimmed: a trailing space from copy-paste is the same intent, and the
+  // phrase exists to stop a STRAY CLICK, which whitespace does not enable.
+  const confirmation = (field ? field.value : "").trim();
+  if (!confirmation) {
+    showStopError("Type RESUME TRADING in the box first.");
+    return;
+  }
+  showStopError("");
   try {
     await api("/emergency-stop/clear", {
       method: "POST", body: JSON.stringify({ confirmation })
     });
+    stopControlsFor = null;   // force a rebuild into the cleared state
     refresh();
-  } catch (e) { alert(e.message); }
+  } catch (e) {
+    showStopError(e.message);
+  }
 }
 
 // ------------------------------------------------------------------ modules

@@ -236,7 +236,10 @@ def clear(
     reporting success while the EA remains halted would be a lie the operator
     acts on.
     """
-    if confirmation != CLEAR_CONFIRMATION:
+    # Trimmed before comparing. A trailing newline from a shell heredoc or a
+    # space from copy-paste carries the same intent, and the phrase exists to
+    # stop a STRAY CLICK — whitespace does not enable one.
+    if confirmation.strip() != CLEAR_CONFIRMATION:
         return False, (
             f"confirmation phrase required: type exactly "
             f"{CLEAR_CONFIRMATION!r}"

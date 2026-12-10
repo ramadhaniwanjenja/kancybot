@@ -1,6 +1,6 @@
 # Backend, Database & Control Surface — Implementation Report
 
-Version 1.0 · 2026-12-10 · **Exit gate met on all three clauses**
+Version 1.1 · 2026-12-10 · **Exit gate met on all three clauses**
 
 Implements `docs/specs/control-surface-spec.md`. Roadmap Phase 7, SRS §7.
 
@@ -280,7 +280,45 @@ have __dict__ attribute`. `dataclasses.asdict` is the correct accessor. This is
 the **second** time this project has hit it — the backtest engine hit the same
 thing on `RiskConfig` and fixed it with `dataclasses.replace`.
 
-### 6.3 A usability bug worth fixing: the one-time token was print-buffered
+### 6.3 ⚠️ Found in use by the owner: the dashboard could not clear the stop
+
+Reported immediately on first use, and the worst of the four because it broke a
+**safety control** rather than a convenience.
+
+The 5-second `/halt` poller called `renderStop()`, which rebuilt the panel's
+`innerHTML` — **destroying and recreating the `#confirm` input and wiping
+whatever had been typed into it.** So `RESUME TRADING` was submitted as an empty
+string unless the operator typed and clicked inside the gap between polls. From
+the outside the button simply did nothing.
+
+The irony is in the source. The poller's own comment read *"Poll the halt state
+only. Re-fetching every table on a timer would fight with the operator typing a
+reason into a prompt."* I identified the exact failure mode, guarded the tables
+against it, and then introduced it in the one panel where it mattered most.
+
+Three fixes:
+
+1. **Action controls are rebuilt only on a state change** (`stopControlsFor`),
+   so the poller updates the status line — which holds no inputs — and leaves
+   the controls alone.
+2. **Errors render inside the panel**, not only through `alert()`. An alert can
+   be dismissed or suppressed, after which a failure looks like nothing
+   happening — which is how this was experienced.
+3. **The confirmation phrase is now trimmed** before comparison. A trailing
+   newline from a shell heredoc or a space from copy-paste carries the same
+   intent, and the phrase exists to stop a *stray click*, which whitespace
+   cannot be. A genuinely different phrase is still refused.
+
+Pinned by `TestDashboardStopControls` and `TestConfirmationPhrase`, including a
+check that **both** branches of `renderStop` are guarded — one unguarded branch
+still clobbers the input.
+
+**A lesson worth recording:** the three exit-gate tests all passed while this
+bug was live, because every one of them exercised the API directly. Nothing
+tested the *page*. A safety control is only as good as its least-tested layer,
+and for this one that was the browser.
+
+### 6.4 A usability bug worth fixing: the one-time token was print-buffered
 
 The bootstrap token printed *before* uvicorn started but appeared *after* its
 output in the log, because stdout was buffered. For a credential shown exactly
@@ -293,8 +331,8 @@ Now printed with `flush=True`.
 
 | Area | Tests |
 |---|---|
-| `db/schema.py`, `db/store.py`, `api/security.py`, `api/killswitch.py`, `api/app.py`, `cli/emergency_stop.py` | **66** |
-| **Total suite** | **879 passing**, 6 skipped, ruff + strict mypy clean |
+| `db/schema.py`, `db/store.py`, `api/security.py`, `api/killswitch.py`, `api/app.py`, `cli/emergency_stop.py` | **72** |
+| **Total suite** | **885 passing**, 6 skipped, ruff + strict mypy clean |
 
 The three that carry the gate:
 

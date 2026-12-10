@@ -54,7 +54,7 @@ control surface for **Linux and Windows**.
 > trail cannot be skipped — there is no UPDATE statement to bypass. And the backend
 > has **no order-placing code at all**, asserted against its own OpenAPI schema.
 > [`docs/17-CONTROL-SURFACE-REPORT.md`](docs/17-CONTROL-SURFACE-REPORT.md) ·
-> [how to run it](docs/operations/running-the-app.md). **879 tests passing.**
+> [how to run it](docs/operations/running-the-app.md). **885 tests passing.**
 >
 > Honest limits: no trading strategy in this project has positive measured expectancy,
 > nothing has left demo, and the app controls modules rather than showing live trades —

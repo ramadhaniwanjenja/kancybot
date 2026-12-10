@@ -683,6 +683,92 @@ class TestApi:
                 assert word not in path.lower(), path
 
 
+class TestDashboardStopControls:
+    """Regression tests for a real bug found in use.
+
+    The 5-second ``/halt`` poller called ``renderStop()``, which rebuilt the
+    panel's innerHTML — destroying and recreating the ``#confirm`` input and
+    wiping whatever the operator had typed. So "RESUME TRADING" was submitted
+    as an empty string unless they typed and clicked inside the gap, and the
+    emergency stop could not be cleared from the dashboard at all.
+
+    Reported by the owner on 2026-12-10. The irony is recorded in the source:
+    the poller's own comment said it polled "the halt state only" to avoid
+    fighting the operator — and then did exactly that, in the one panel where
+    it mattered most.
+    """
+
+    def _page(self, client: TestClient) -> str:
+        return str(client.get("/").text)
+
+    def test_controls_are_rebuilt_only_on_a_state_change(
+        self, client: TestClient
+    ) -> None:
+        page = self._page(client)
+        assert "stopControlsFor" in page
+        assert "const rebuild = stopControlsFor !== halt.halt" in page
+        # Both branches must be guarded, or one of them still clobbers input.
+        assert page.count("if (rebuild) {") == 2
+
+    def test_the_confirm_input_is_not_inside_an_unguarded_write(
+        self, client: TestClient
+    ) -> None:
+        """The specific element whose destruction caused the bug."""
+        page = self._page(client)
+        before, _, after = page.partition('id="confirm"')
+        assert after, "the confirmation input must exist"
+        # The nearest preceding innerHTML write must be inside the guard.
+        assert "if (rebuild) {" in before.rsplit("actions.innerHTML", 1)[0][-400:]
+
+    def test_errors_are_shown_in_the_panel_not_only_an_alert(
+        self, client: TestClient
+    ) -> None:
+        """An alert() can be dismissed, after which a failure looks like
+        nothing happening — which is how this bug was experienced."""
+        page = self._page(client)
+        assert 'id="stop-err"' in page
+        assert "showStopError" in page
+
+    def test_an_empty_confirmation_is_caught_client_side(
+        self, client: TestClient
+    ) -> None:
+        page = self._page(client)
+        assert "Type RESUME TRADING in the box first." in page
+
+
+class TestConfirmationPhrase:
+    def test_surrounding_whitespace_is_tolerated(
+        self, connection: sqlite3.Connection, files_dir: Path
+    ) -> None:
+        """A trailing newline from a heredoc is the same intent.
+
+        The phrase guards against a stray click, which whitespace cannot be.
+        """
+        config = killswitch.KillSwitchConfig(mt5_files_dir=files_dir)
+        for padded in (
+            f"  {killswitch.CLEAR_CONFIRMATION}",
+            f"{killswitch.CLEAR_CONFIRMATION}  ",
+            f"\n{killswitch.CLEAR_CONFIRMATION}\n",
+        ):
+            killswitch.engage(connection, config, reason="x", engaged_by="t")
+            ok, _ = killswitch.clear(
+                connection, config, confirmation=padded, cleared_by="t"
+            )
+            assert ok, repr(padded)
+
+    def test_a_different_phrase_is_still_refused(
+        self, connection: sqlite3.Connection, files_dir: Path
+    ) -> None:
+        config = killswitch.KillSwitchConfig(mt5_files_dir=files_dir)
+        killswitch.engage(connection, config, reason="x", engaged_by="t")
+        for wrong in ("resume trading", "RESUME  TRADING", "RESUME", "yes", ""):
+            ok, _ = killswitch.clear(
+                connection, config, confirmation=wrong, cleared_by="t"
+            )
+            assert not ok, repr(wrong)
+        assert store.open_emergency_stop(connection) is not None
+
+
 class TestErrorLog:
     def test_errors_are_recorded_with_context(
         self, connection: sqlite3.Connection
