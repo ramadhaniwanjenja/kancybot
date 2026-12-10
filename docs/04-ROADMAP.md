@@ -162,16 +162,34 @@ strategy must not be deployed.**
 
 ---
 
-## Phase 4 — Support & Resistance engine
+## Phase 4 — Support & Resistance engine ✅ **COMPLETE** (negative result on scoring)
 
-- `goldai/core/structure.py` — swing/pivot detection, property-tested (shared with ICC).
-- Multi-timeframe zone construction for M1/M5/M15/H1/H4 (SR-11), zones not lines (SR-3).
-- **Transparent scoring** (SR-13): every score decomposed into named, individually logged components
-  with documented weights. Write `docs/specs/support-resistance-spec.md` before coding.
-- Breakouts, retests, role reversals, intact/broken state (SR-7/9/12).
+- ✅ `goldai/core/structure.py` — swing/pivot detection, property-tested (shared with ICC). 40 tests.
+  Carries the `confirmed_at_index = i + N` causality rule.
+- ✅ Multi-timeframe zone construction for M1/M5/M15/H1/H4 (SR-11), zones not lines (SR-3).
+- ✅ **Transparent scoring** (SR-13): every score decomposed into named, individually logged
+  components with documented weights. `docs/specs/support-resistance-spec.md` written before coding.
+- ✅ Breakouts, retests, role reversals, intact/broken state (SR-7/9/12).
+- ✅ `goldai/analysis/sr_validation.py` + `make sr-report` — the §7 validation harness.
+- ✅ [`13-SR-REPORT.md`](13-SR-REPORT.md) — 57,301 resolved approaches.
 
 **Exit gate:** scoring methodology documented and approved; zones validated against historical
 reactions with measured hit rates; higher-TF context demonstrably influencing lower-TF signals.
+
+**Gate result:**
+
+| Clause | Status |
+|---|---|
+| Methodology documented and approved | Documented. Approval **moot** — the score was falsified (ADR-014) |
+| Zones validated with measured hit rates | ✅ 57,301 approaches, Wilson CIs, six-way robustness |
+| Higher-TF context influencing lower-TF signals | ⚠️ Direction confirmed, magnitude only 2.5 pp with overlapping CIs |
+
+**Met on measurement, failed on usefulness** — which is the result, not a reason to re-tune. The
+score is suspended per **ADR-014**; the zone mechanics are kept and feed Phase 5. The owner decision
+that closes this phase is [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3.
+
+The one finding to carry forward: **level freshness is a large, robust effect** (fresh levels hold
+69.0 %, 5+-touch levels 49.9 %). That is not yet an expectancy claim and needs its own backtest.
 
 ---
 

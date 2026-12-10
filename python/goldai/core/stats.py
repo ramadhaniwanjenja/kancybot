@@ -44,6 +44,7 @@ __all__ = [
     "SpreadStats",
     "VolatilityStats",
     "correlation",
+    "pearson",
     "spread_stats",
     "true_ranges",
     "volatility_stats",
@@ -244,12 +245,28 @@ def correlation(left: CandleSeries, right: CandleSeries) -> tuple[float, int]:
         left_returns.append(left_cur / left_prev - 1.0)
         right_returns.append(right_cur / right_prev - 1.0)
 
-    if len(left_returns) < MIN_CORRELATION_SAMPLES:
-        # Report the sample size so the caller can say "insufficient data"
-        # rather than presenting noise as a measurement.
-        return 0.0, len(left_returns)
+    return pearson(left_returns, right_returns)
+
+
+def pearson(xs: list[float], ys: list[float]) -> tuple[float, int]:
+    """Pearson correlation of two paired lists, as ``(coefficient, count)``.
+
+    Returns ``0.0`` whenever the sample is smaller than
+    :data:`MIN_CORRELATION_SAMPLES`, so the caller can say "insufficient data"
+    instead of presenting noise as a measurement. Two points always correlate at
+    exactly ±1, which is why the floor exists at all.
+
+    Zero variance in either list also returns ``0.0``: a constant carries no
+    information about the other variable, which is a finding rather than an
+    error.
+    """
+    if len(xs) != len(ys):
+        raise ValueError(
+            f"paired lists must be the same length, got {len(xs)} and {len(ys)}"
+        )
+    if len(xs) < MIN_CORRELATION_SAMPLES:
+        return 0.0, len(xs)
     try:
-        return statistics.correlation(left_returns, right_returns), len(left_returns)
+        return statistics.correlation(xs, ys), len(xs)
     except statistics.StatisticsError:
-        # Raised when a series has zero variance — flat data, not an error here.
-        return 0.0, len(left_returns)
+        return 0.0, len(xs)

@@ -16,7 +16,7 @@ TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test test-unit test-property lint types check ingest-specs \
-        ingest-history real-report demo-report test-baseline clean
+        ingest-history real-report demo-report test-baseline sr-report clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -78,6 +78,25 @@ ingest-history:  ## Validate an exported history folder and report quality (+ATR
 		exit 1; }
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-history "$(abspath $(HIST))" \
 		$(if $(ATR),--atr,)
+
+# Usage:  make sr-report HIST=path/to/goldai_history [TF=M5,M15,H1,H4] [DUMP=out.csv]
+#
+# Answers whether the S/R zone score predicts price reactions
+# (docs/specs/support-resistance-spec.md section 7). Runs with
+# --include-unpublished, because the publish filter suppresses exactly the
+# lowest score bucket and the test would otherwise have nothing to compare
+# against. Takes ~8 minutes over M5/M15/H1/H4 for four symbols.
+TF ?= M5,M15,H1,H4
+sr-report:  ## Validate whether S/R zone scores predict reactions (docs/13-SR-REPORT.md)
+	@test -n "$(HIST)" || { \
+		echo "usage: make sr-report HIST=path/to/goldai_history [TF=M5,M15,H1,H4]"; \
+		echo; \
+		echo "Produce that folder by running mql5/Scripts/GoldAiTrader/HistoryExport.mq5"; \
+		echo "in MetaTrader 5; see docs/operations/running-historyexport.md."; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-sr-report "$(abspath $(HIST))" \
+		--timeframes $(TF) --include-unpublished \
+		$(if $(DUMP),--dump "$(abspath $(DUMP))",)
 
 real-report:  ## Feasibility report against the committed REAL broker fixture
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs \

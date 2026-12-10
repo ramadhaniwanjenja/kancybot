@@ -71,7 +71,7 @@ class TestEma:
         base = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
         short = ema(base, period=3)
         long = ema([*base, 99.0], period=3)
-        assert short == pytest.approx(long[: len(base)])  # type: ignore[arg-type]
+        assert short == pytest.approx(long[: len(base)])
 
 
 class TestRsi:

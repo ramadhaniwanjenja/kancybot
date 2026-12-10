@@ -322,6 +322,61 @@ that is an uptime argument, not a platform one.
 
 ---
 
+## ADR-014 · 2026-12-10 · Accepted (measurement) · **awaiting owner decision on the consequence**
+
+**Title:** The S/R strength score is suspended, not inverted, after being falsified.
+
+**Context:** `specs/support-resistance-spec.md` §0 committed in advance to a falsifiable claim: a
+zone's score must predict how often price actually reacts there. The engine was built to that spec
+and the §7 validation run over **57,301 resolved approaches** across four symbols and four
+timeframes.
+
+The score does not predict reactions. It predicts them **backwards**:
+
+| Band | Approaches | Hit rate |
+|---|---|---|
+| WEAK (< 0.45) | 7,278 | **62.8 %** |
+| MODERATE | 8,842 | 57.0 % |
+| STRONG (≥ 0.70) | 41,181 | **49.7 %** |
+
+The cause is that C1's premise is inverted. A fresh untested level holds **69.0 %** of the time; one
+with five or more touches holds **49.9 %**. The effect reproduces on every timeframe independently
+and survives six robustness variants (symmetric thresholds, strict reaction, loose break, short
+horizon, pivot strength 5), with the gap ranging +11.9 to +26.0 pp. Full numbers in
+[`13-SR-REPORT.md`](13-SR-REPORT.md).
+
+**Decision:**
+
+1. The §4 composite score is **not used for signal confirmation**.
+2. The §6.3 "do not buy into a wall" rule is **not enabled** — it keys on `band is STRONG`, which
+   selects the 49.7 % group.
+3. The scoring code is **kept and left as specified**, not inverted or re-weighted.
+4. The zone *mechanics* — pivots, ATR-scaled clustering, the lifecycle, nearest-zone queries,
+   confluence — are **kept and used**. Nothing about them depends on the score.
+
+**Why not just invert C1?** It would take one line and produce a positive-looking report. It would
+also silently reverse **SR-2 and SR-5**, which are approved requirements, breaching rule §11.18. The
+owner decides that, not me. Options are set out in [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3, with
+option A (replace the score with a freshness measure) as the recommendation.
+
+**Why not re-parameterise until it passes?** Every one of the five components measured as inverted or
+inert, so there is nothing to re-weight toward. And `11-BACKTEST-REPORT.md` set the standard that a
+negative result is reported rather than tuned away.
+
+**Consequences:**
+
+- Opens conflict **C-15** in [`01-SRS-ANALYSIS.md`](01-SRS-ANALYSIS.md).
+- Phase 4's exit gate is met on *measurement* and fails on *usefulness*; Phase 5 is not blocked,
+  since ICC consumes `core/structure.py`, not the score.
+- A real finding the project did not have before: level freshness is a large, robust effect. It is
+  **not** an expectancy claim — `11-BACKTEST-REPORT.md` §5 showed costs dominate at these targets,
+  and "price moved 1 ATR away from a level" is not a trade. Converting it to expectancy needs its own
+  backtest, which has not been run.
+- ADR-012's discipline (thresholds in ATR, never price) held up: the same code runs unchanged across
+  instruments priced 81 to 50,283, and the §4.2 scale test asserts it.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:
@@ -329,3 +384,5 @@ that is an uptime argument, not a platform one.
 - **Approval of [`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)** — gates Phase 5 only.
 - **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
   Phase 1 spec dump answers the factual half of all of them.
+- **S/R scoring replacement** — [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3, options A/B/C. Blocks
+  S/R-based signal confirmation only; does not block Phase 5.

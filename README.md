@@ -4,7 +4,7 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: PHASE 3 complete — momentum measured, result NEGATIVE.**
+> **Project status: PHASE 4 complete — S/R scoring measured, result NEGATIVE.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
@@ -16,10 +16,22 @@ control surface for **Linux and Windows**.
 > every symbol in both in-sample and out-of-sample periods, because measured trading
 > costs exceed the gross edge by 1.1x to 8.3x. Full accounting in
 > [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md).
-> **This strategy must not be deployed.** 370 tests passing.
+> **This strategy must not be deployed.**
 >
-> Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates
-> Phase 5 only.
+> Phase 4 is **complete, also with a negative result**: the support/resistance strength
+> score does not predict price reactions — it predicts them *backwards*. Over
+> **57,301 measured approaches**, zones scored STRONG held 49.7 % of the time while
+> zones scored WEAK held 62.8 %. The cause is that the SRS's premise is inverted: a
+> **fresh, untested level holds 69.0 %** of the time and a level with five or more
+> touches holds 49.9 %, consistently on every timeframe. Full accounting in
+> [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md).
+> The score is **suspended, not inverted** — reversing an approved requirement is the
+> owner's decision. **552 tests passing.**
+>
+> Outstanding:
+> - **A decision on S/R scoring** — [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md) §5.3,
+>   options A/B/C. Blocks S/R-based confirmation only.
+> - Approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates Phase 5.
 
 ## Platforms
 
@@ -102,8 +114,11 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) | **MEASURED broker specifications** — real contract specs, spreads, swap, margin, sessions. Supersedes all estimates. |
 | [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md) | **MEASURED volatility, spread, correlation** from 617k bars, and the derived risk thresholds |
 | [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md) | **Momentum backtest — NEGATIVE result.** Why cost beats the edge, and what to do about it |
+| [`docs/12-MODULE-ARCHITECTURE.md`](docs/12-MODULE-ARCHITECTURE.md) | **The three independent modules** — scalping, ICC swing, news — and their isolation |
+| [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md) | **S/R scoring — NEGATIVE result.** The score predicts reactions backwards, and the freshness effect that does work |
 | [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
-| [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools and testing each phase |
+| [`docs/specs/support-resistance-spec.md`](docs/specs/support-resistance-spec.md) | S/R technical specification, written before the code — with its falsifiable claim, and the outcome |
+| [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools, testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
 | [`docs/research/transcripts/`](docs/research/transcripts/) | Provenance for the ICC research evidence base (transcripts kept local, not published) |
@@ -154,6 +169,21 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 8. **ICC analysis-only is now confirmed by measurement, not estimate.** Gold's real H1 ICC stop is
    **$38.34**, which at the 0.01-lot minimum risks 38 % of a $100 account. My earlier $20–40 estimate
    was close. Nasdaq and bitcoin ICC would be fundable at ~$105–110; gold needs **$383**.
+
+9. **Much-tested support/resistance levels are the WEAK ones.** The SRS ranks levels by repeated
+   reactions (SR-2, SR-5). Measured over **57,301 approaches**, that is backwards: a fresh untested
+   level holds **69.0 %** of the time, a level with five or more touches **49.9 %** — a ~19 point
+   gap that reproduces on M5, M15, H1 and H4 independently and survives six robustness variants.
+   Each test appears to consume the liquidity that made the level work. → The composite score is
+   **suspended, not inverted**, because reversing SR-2/SR-5 is your decision, not mine. Options in
+   `13-SR-REPORT.md` §5.3. Caveat stated there too: a 69 % hold rate is **not** a 69 % win rate, and
+   turning it into expectancy needs its own backtest.
+
+10. **Transparent scoring is what made that finding possible.** SR-13 forced every score to be
+    stored as five named components rather than one number. That is the only reason the report can
+    say *which* component is broken (C1 and C5 inverted; C2 saturated and confounded with age; C3
+    contributes exactly zero within a timeframe) and therefore why re-weighting cannot rescue it.
+    A single opaque score would have produced "it does not work" with no explanation.
 
 ---
 
