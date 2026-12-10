@@ -82,6 +82,7 @@ SymbolSpecMql   g_specs[];
 int             g_symbol_count = 0;
 bool            g_initialised   = false;
 datetime        g_last_day_start = 0;
+datetime        g_last_idle_log  = 0;   // throttles the "why am I idle" line
 
 //+------------------------------------------------------------------+
 //| Resolve the configured symbol patterns to real broker names.     |
@@ -318,24 +319,43 @@ int OnInit()
    g_reconciler.Init(g_cfg, GetPointer(g_journal), GetPointer(g_executor));
    g_intake.Init(g_cfg, GetPointer(g_journal));
 
-   if(g_cfg.scalping_enabled)
-     {
-      if(!g_scalper.Init(g_cfg, g_symbols, g_symbol_count, GetPointer(g_journal)))
-         g_journal.Warn("scalper_partial_init",
-            "\"detail\":\"some indicator handles failed; those symbols will be "
-            "skipped. Check the Experts tab.\"");
-      g_journal.Info("scalping_enabled",
-         "\"detail\":\"local scalping engine ON. Signals are computed in the EA and "
-         "still pass through RiskGate. MEASURED EXPECTANCY IS NEGATIVE - see "
-         "docs/15-SCALPER-V2-REPORT.md. Demo only.\"");
-     }
-
    if(!ResolveConfiguredSymbols())
    {
       g_journal.Error("no_tradeable_symbols",
                       "\"detail\":\"no configured symbol could be resolved and loaded\"");
       return INIT_FAILED;
    }
+
+   //--- The scalper needs the RESOLVED symbol list, so it is initialised
+   //--- AFTER ResolveConfiguredSymbols(). Initialising it above that call
+   //--- handed it g_symbol_count == 0, so every Evaluate() returned early and
+   //--- nothing could ever fire — with "scalper_initialised symbols:0" as the
+   //--- only clue. The count is now asserted rather than assumed.
+   if(g_cfg.scalping_enabled)
+     {
+      if(g_symbol_count <= 0)
+        {
+         g_journal.Error("scalper_no_symbols",
+            "\"detail\":\"scalping is enabled but no symbols resolved; the engine "
+            "would never fire. Refusing to start.\"");
+         return INIT_FAILED;
+        }
+
+      if(!g_scalper.Init(g_cfg, g_symbols, g_symbol_count, GetPointer(g_journal)))
+         g_journal.Warn("scalper_partial_init",
+            "\"detail\":\"some indicator handles failed; those symbols will be "
+            "skipped. Check the Experts tab.\"");
+
+      g_journal.Info("scalping_enabled",
+         StringFormat("\"symbols\":%d,\"detail\":\"local scalping engine ON. Signals "
+                      "are computed in the EA and still pass through RiskGate. "
+                      "MEASURED EXPECTANCY IS NEGATIVE - see "
+                      "docs/15-SCALPER-V2-REPORT.md. Demo only.\"",
+                      g_symbol_count));
+
+      Print("  GOLD AI TRADER: scalping engine ON for ", g_symbol_count,
+            " symbol(s). Watch for 'scalp_signal' lines.");
+     }
 
    //--- Reconcile BEFORE the first tick (EX-15, EX-16) ------------------
    double fallback_stop = 0.0;
@@ -360,16 +380,18 @@ int OnInit()
          StringFormat("reconciliation incomplete: %s", rec.detail));
    }
 
-   //--- Phase 2 honesty: no strategy and no news blackout yet.
-   g_journal.Warn("phase_2_limitations",
-      "\"detail\":\"Phase 2 provides execution and risk only. There is NO STRATEGY: signals "
-      "must come from the endpoint or MockSignal.mq5. The NEWS BLACKOUT IS NOT ACTIVE "
-      "(Phase 6), so SRS §5.4 protection is not yet in force.\"");
+   //--- State what is and is not in force, accurately.
+   g_journal.Warn("active_limitations",
+      StringFormat("\"local_scalping\":%s,\"news_blackout\":\"INACTIVE\","
+                   "\"detail\":\"The NEWS BLACKOUT IS NOT ACTIVE (Phase 6 needs a "
+                   "real calendar export), so SRS 5.4 protection is not yet in "
+                   "force. Scalper expectancy measured NEGATIVE - demo only.\"",
+                   g_cfg.scalping_enabled ? "\"ON\"" : "\"off\""));
 
-   if(StringLen(g_cfg.signal_endpoint) == 0)
-      g_journal.Info("no_signal_endpoint",
-         "\"detail\":\"no endpoint configured; the EA will manage existing positions and "
-         "enforce risk, but will not open new ones\"");
+   if(StringLen(g_cfg.signal_endpoint) == 0 && !g_cfg.scalping_enabled)
+      g_journal.Info("no_signal_source",
+         "\"detail\":\"no endpoint configured and local scalping is OFF; the EA will "
+         "manage existing positions and enforce risk, but will not open new ones\"");
 
    g_initialised = true;
    g_journal.Info("ea_ready",
@@ -442,8 +464,36 @@ void OnTick()
    }
 
    //=== 5. Entries. LAST, because this is the step that can block. ====
-   if(emergency || daily_breached) return;
-   if(!session_open || in_rollover) return;
+   //
+   //--- Say WHY if no entry will be attempted. Four gates can silently stop
+   //--- one, and until now the only way to tell which was to read the source.
+   //--- Throttled to once a minute so it informs rather than spams.
+   string idle = "";
+   if(emergency)            idle = "emergency stop engaged";
+   else if(daily_breached)  idle = "daily loss limit reached";
+   else if(!session_open)
+      idle = StringFormat("outside the EA trading session (%02d:00-%02d:00 "
+                          "server time; now %s)",
+                          InpSessionStartHour, InpSessionEndHour,
+                          TimeToString(TimeCurrent(), TIME_MINUTES));
+   else if(in_rollover)
+      idle = StringFormat("inside the EA rollover window (%02d:00-%02d:00 "
+                          "server time)",
+                          InpRolloverStartHour, InpRolloverEndHour);
+   else if(!g_cfg.scalping_enabled && StringLen(g_cfg.signal_endpoint) == 0)
+      idle = "no signal source: InpScalpingEnabled is false and no endpoint is set";
+
+   if(StringLen(idle) > 0)
+     {
+      if(TimeCurrent() - g_last_idle_log >= 60)
+        {
+         g_last_idle_log = TimeCurrent();
+         g_journal.Info("no_entries_because",
+            StringFormat("\"reason\":\"%s\"", JournalEscape(idle)));
+         Print("  GOLD AI TRADER: not opening trades - ", idle);
+        }
+      return;
+     }
 
    //--- Signal source A: the LOCAL scalping engine. Computed in the EA, so it
    //--- needs no Python, no network and no backend. Checked first because it

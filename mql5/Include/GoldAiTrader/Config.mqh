@@ -44,6 +44,13 @@
 //+------------------------------------------------------------------+
 input group "=== 1. SCALPING ENGINE (set this to trade) ==="
 input bool   InpScalpingEnabled       = false;  // Local scalping engine ON/OFF
+input bool   InpScalpIgnoreTimeFilters= false;  // PLUMBING TEST: ignore session+rollover
+//--- One switch instead of four. Setting the session hours to 0 still left
+//--- the 20:00-23:00 UTC rollover exclusion in force, so a test run in the
+//--- evening saw nothing happen with no explanation. This disables BOTH
+//--- time filters at once, for watching the plumbing work. Turn it OFF for
+//--- any run whose RESULT you care about: trading outside 13:00-17:00 UTC
+//--- is measurably worse (27-37 % worse cost ratio).
 input int    InpScalpSessionStartUtc  = 13;     // Session start hour, UTC (both 0 = always)
 input int    InpScalpSessionEndUtc    = 17;     // Session end hour, UTC (exclusive)
 input int    InpScalpRolloverStartUtc = 20;     // Rollover window start, UTC (excluded)
@@ -262,6 +269,7 @@ struct GoldAiConfig
 
    // Local scalping engine
    bool     scalping_enabled;
+   bool     scalp_ignore_time_filters;
    int      scalp_session_start_utc;
    int      scalp_session_end_utc;
    int      scalp_rollover_start_utc;
@@ -332,6 +340,7 @@ void ConfigLoad(GoldAiConfig &cfg)
    cfg.retry_backoff_ms               = InpRetryBackoffMs;
 
    cfg.scalping_enabled               = InpScalpingEnabled;
+   cfg.scalp_ignore_time_filters      = InpScalpIgnoreTimeFilters;
    cfg.scalp_session_start_utc         = InpScalpSessionStartUtc;
    cfg.scalp_session_end_utc           = InpScalpSessionEndUtc;
    cfg.scalp_rollover_start_utc        = InpScalpRolloverStartUtc;

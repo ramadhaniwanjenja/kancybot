@@ -78,26 +78,39 @@ it. Run that, then run the script again.
 3. In the dialog, the **Common** tab: tick **Allow Algo Trading**
 4. Go to the **Inputs** tab
 
-## Step 3b — set the first three inputs
+## Step 3b — tick the first two boxes
 
 The Inputs tab now opens with this at the very top:
 
 ```
 === 1. SCALPING ENGINE (set this to trade) ===
-  InpScalpingEnabled        false     <-- set to true
-  InpScalpSessionStartUtc   13        <-- set to 0
-  InpScalpSessionEndUtc     17        <-- set to 0
-  InpScalpRolloverStartUtc  20
+  InpScalpingEnabled         false    <-- set to TRUE
+  InpScalpIgnoreTimeFilters  false    <-- set to TRUE
+  InpScalpSessionStartUtc    13
+  InpScalpSessionEndUtc      17
   ...
 ```
 
-**They are the first three rows. No scrolling.**
+**Two rows. First two. No scrolling.** Double-click a value to change it, then
+click **OK**.
 
-Previously these were inputs 40, 41 and 42 of 62 in one unlabelled list, which
-is why you could not find them. There are now numbered section headers and the
-scalping block was moved to the top.
+### What those two do
 
-Double-click a value to edit it, then click **OK**.
+`InpScalpingEnabled` turns the engine on.
+
+`InpScalpIgnoreTimeFilters` turns off **both** time windows at once:
+
+| Window | Default | Why it blocks you |
+|---|---|---|
+| Session | 13:00–17:00 UTC | Only 4 hours a day |
+| Rollover exclusion | 20:00–23:00 UTC | Blocks the evening entirely |
+
+Setting the session hours to `0` was not enough on its own — the rollover
+exclusion is separate, and an evening test run was silently inside it. One
+switch now covers both.
+
+> **Turn it back OFF for any run whose result you care about.** Trading outside
+> 13:00–17:00 UTC is measurably worse — a 27–37 % worse cost ratio.
 
 ### Why set both session hours to 0
 
@@ -114,13 +127,27 @@ measurably worse.
 
 ## Step 4 — watch it
 
-In MetaTrader, bottom panel → **Experts** tab. You should see:
+In MetaTrader, bottom panel → **Experts** tab. The line that matters is:
 
 ```
-GOLD AI TRADER: starting
-scalper_initialised  symbols:4  session_utc:"00:00-00:00" ...
-scalping_enabled     local scalping engine ON ...
+scalper_initialised  "symbols":3  "time_filters":"IGNORED (plumbing test)" ...
+GOLD AI TRADER: scalping engine ON for 3 symbol(s). Watch for 'scalp_signal' lines.
 ```
+
+**`"symbols":3` is the number to check.** If it says `"symbols":0` the engine
+has nothing to scan and will never fire — that was a real bug, now fixed, and
+the EA refuses to start rather than running uselessly.
+
+### The EA now tells you when it is idle
+
+Once a minute, if it is not going to open anything, it says why:
+
+```
+GOLD AI TRADER: not opening trades - inside the EA rollover window (21:00-23:00 server time)
+```
+
+You should never again have to wonder whether it is working. If it is blocked,
+it says so, in plain words, with the numbers.
 
 Then, when a signal fires:
 
@@ -177,6 +204,8 @@ broker's server, not in the EA.
 | **The scalper runs in the EA** | No Python, no network, no backend between a bar closing and an order |
 | **`./scripts/install-to-mt5.sh`** | Copies, verifies and compiles in one command. Hand-copying 11 files is how the EA went missing |
 | **Inputs have numbered sections, scalping first** | It was input 40 of 62 in a flat list. Now it is input 1 |
+| **`InpScalpIgnoreTimeFilters`** | One switch for both time windows. Zeroing the session hours left the rollover exclusion in force, which silently blocked an evening test |
+| **The EA says why it is idle** | Once a minute, in plain words. Four gates could silently stop an entry and nothing said which |
 
 ---
 
@@ -187,6 +216,6 @@ cd ~/projects/KancyGold && ./scripts/install-to-mt5.sh
 ```
 
 Then: AutoTrading green → Navigator refresh → drag **GoldAiTrader** onto
-**XAUUSDm M1** → set the **first three inputs** to `true`, `0`, `0`.
+**XAUUSDm M1** → tick the **first two boxes** to `true`.
 
-That is it.
+Check the Experts tab says `"symbols":3`. That is it.

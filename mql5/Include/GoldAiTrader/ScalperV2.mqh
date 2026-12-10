@@ -90,6 +90,8 @@ private:
    //+---------------------------------------------------------------+
    bool InSession(const datetime utc_now) const
    {
+      if(m_cfg.scalp_ignore_time_filters) return(true);
+
       MqlDateTime t;
       TimeToStruct(utc_now, t);
       const int hour = t.hour;
@@ -191,12 +193,16 @@ public:
 
       if(m_journal != NULL)
          m_journal.Info("scalper_initialised",
-            StringFormat("\"symbols\":%d,\"session_utc\":\"%02d:00-%02d:00\","
+            StringFormat("\"symbols\":%d,\"time_filters\":\"%s\","
+                         "\"session_utc\":\"%02d:00-%02d:00\","
                          "\"target_atr\":%.2f,\"stop_atr\":%.2f,"
                          "\"detail\":\"signals computed IN the EA; they still pass "
                          "through RiskGate (P6). Measured expectancy is NEGATIVE - "
                          "see docs/15-SCALPER-V2-REPORT.md\"",
-                         count, m_cfg.scalp_session_start_utc,
+                         count,
+                         (m_cfg.scalp_ignore_time_filters ? "IGNORED (plumbing test)"
+                                                          : "enforced"),
+                         m_cfg.scalp_session_start_utc,
                          m_cfg.scalp_session_end_utc,
                          m_cfg.scalp_target_atr, m_cfg.scalp_stop_atr));
 
@@ -258,7 +264,8 @@ public:
       const datetime utc_now = TimeGMT();
       MqlDateTime tm;
       TimeToStruct(utc_now, tm);
-      if(m_cfg.scalp_rollover_start_utc != m_cfg.scalp_rollover_end_utc &&
+      if(!m_cfg.scalp_ignore_time_filters &&
+         m_cfg.scalp_rollover_start_utc != m_cfg.scalp_rollover_end_utc &&
          tm.hour >= m_cfg.scalp_rollover_start_utc &&
          tm.hour <  m_cfg.scalp_rollover_end_utc)
       {
