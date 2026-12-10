@@ -49,6 +49,11 @@ goldai-ingest-history = "goldai.cli.ingest_history:main"
 goldai-sr-report = "goldai.cli.sr_report:main"
 goldai-sr-calibrate = "goldai.cli.sr_calibrate:main"
 goldai-scalper-matrix = "goldai.cli.scalper_matrix:main"
+goldai-api = "goldai.api.app:main"
+goldai-emergency-stop = "goldai.cli.emergency_stop:main"
+
+[tool.setuptools.package-data]
+"goldai.api" = ["static/*.html"]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -4,7 +4,7 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: NEWS ENGINE BUILT — three modules now exist; none is profitable yet.**
+> **Project status: PHASE 7 COMPLETE — there is now an app you can open and control.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
@@ -28,7 +28,7 @@ control surface for **Linux and Windows**.
 > and validated out-of-sample: **0.4 % calibration error**, AUC 0.550 versus the old
 > model's 0.440, and an **+18.6 pp** fresh-minus-stale gap that holds on all four
 > instruments ([`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md)).
-> A zone's score is now literally "how often zones like this held". **616 tests passing.**
+> A zone's score is now literally "how often zones like this held".
 >
 > The scalping engine was then redesigned per your three-module clarification and
 > measured across **12 configurations** (3 signal models × 4 exit modes, both splits).
@@ -38,20 +38,27 @@ control surface for **Linux and Windows**.
 > At 1–2 % risk the measurement becomes trustworthy and says the strategy loses money
 > consistently — the 10 % setting was hiding that behind noise.
 > Full accounting in [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md).
-> **711 tests passing.**
->
-> Honest limits: no trading strategy in this project has positive measured expectancy,
-> and nothing has left demo.
 >
 > The **news engine** (module 3) is now built: CPI/PPI/NFP/FOMC blackout enforcement,
 > an economic-calendar loader with revision-safe as-of queries, and scenario
 > generation that **deliberately emits no probabilities** — there is no
 > forecast-vs-actual history to calibrate against, and a percentage from no data
 > invites you to size a position on nothing.
-> [`docs/16-NEWS-ENGINE-REPORT.md`](docs/16-NEWS-ENGINE-REPORT.md). **813 tests passing.**
+> [`docs/16-NEWS-ENGINE-REPORT.md`](docs/16-NEWS-ENGINE-REPORT.md).
+>
+> **Phase 7 is complete**: a FastAPI backend, a SQLite database, and a responsive
+> single-page dashboard you open in a browser — with the **emergency stop as the
+> first thing on the page**. All three exit-gate clauses are verified, including
+> the hard one: the stop works **with the backend killed**, because the local path
+> is a file whose mere existence halts the EA. Config is append-only, so the audit
+> trail cannot be skipped — there is no UPDATE statement to bypass. And the backend
+> has **no order-placing code at all**, asserted against its own OpenAPI schema.
+> [`docs/17-CONTROL-SURFACE-REPORT.md`](docs/17-CONTROL-SURFACE-REPORT.md) ·
+> [how to run it](docs/operations/running-the-app.md). **879 tests passing.**
 >
 > Honest limits: no trading strategy in this project has positive measured expectancy,
-> and nothing has left demo.
+> nothing has left demo, and the app controls modules rather than showing live trades —
+> because there are none.
 >
 > Outstanding — three things, two of them five-minute jobs for you:
 > - **Run `CalendarExport.mq5`** (~5 min) → unblocks the news blackout.
@@ -148,6 +155,8 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/specs/scalper-v2-spec.md`](docs/specs/scalper-v2-spec.md) | Scalper v2 specification, written before the code — the cost arithmetic, the four exit modes, the acceptance criteria |
 | [`docs/16-NEWS-ENGINE-REPORT.md`](docs/16-NEWS-ENGINE-REPORT.md) | **News engine** — blackout enforcement, and why the scenarios carry no percentages |
 | [`docs/specs/news-engine-spec.md`](docs/specs/news-engine-spec.md) | News engine specification — the split between what event *times* buy you and what needs years of history |
+| [`docs/17-CONTROL-SURFACE-REPORT.md`](docs/17-CONTROL-SURFACE-REPORT.md) | **The app** — backend, database, dashboard, and the dual-path emergency stop |
+| [`docs/specs/control-surface-spec.md`](docs/specs/control-surface-spec.md) | Control-surface specification — why config is append-only and the stop has two paths |
 | [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
 | [`docs/specs/support-resistance-spec.md`](docs/specs/support-resistance-spec.md) | S/R technical specification, written before the code — with its falsifiable claim, and the outcome |
 | [`docs/operations/`](docs/operations/) | **Step-by-step guides** — the MT5 tools (incl. [CalendarExport](docs/operations/running-calendarexport.md)), testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
@@ -234,7 +243,14 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
     UI; a missing object cannot be rendered. → This is the order the S/R score got wrong (invent,
     then validate, then get falsified) and the freshness scorer got right (measure first).
 
-13. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
+13. **The emergency stop is a file, and that is the design.** SRS §7 wants it "accessible at all
+    times"; a button in a web page is not accessible when the backend is down. So the EA halts on
+    the mere **existence** of `goldai_emergency_stop.txt` — content irrelevant. That gives three
+    ways to stop trading in descending order of dependency: the dashboard button, a shell command,
+    or creating the file by hand in any file manager. → Verified by **killing the backend process**
+    and engaging anyway, not by a mock.
+
+14. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
     confounder.** `13-SR-REPORT.md` §3 reported that higher timeframes react more often (M5 52.2 %
     → H4 54.7 %). Within each touch-count bucket that ordering **vanishes and mildly reverses**:
     H4 only looked better because 23.5 % of its approaches were to fresh zones versus M5's 7.7 %.

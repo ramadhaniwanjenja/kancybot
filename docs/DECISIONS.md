@@ -551,6 +551,73 @@ start instead of after being caught.
 
 ---
 
+## ADR-018 · 2026-12-10 · Accepted
+
+**Title:** Control surface: append-only config, a dual-path emergency stop, and no order path.
+
+**Context:** Phase 7's exit gate requires an emergency stop that works with the backend down, an
+audit trail on every parameter change, and no credentials reaching the client. Each clause rules
+something out.
+
+**Decisions:**
+
+1. **The backend has no order-placing code.** Not "is not permitted to trade" — there is no route
+   that could. `test_the_api_cannot_place_an_order` walks the OpenAPI schema and asserts no path
+   mentions an order, trade, position, buy or sell. A compromised backend still cannot trade, which
+   is stronger than an authorisation check (principle P6).
+
+2. **Config is append-only. `config_history` IS the config**, and the current value of a key is its
+   newest row. The usual shape — a mutable settings row plus an audit log written alongside — can
+   diverge, and nothing in the schema prevents a code path from forgetting the log. There is no
+   UPDATE statement to bypass because there is no UPDATE. LN-3 becomes structural rather than
+   disciplined.
+
+3. **Every change carries a mandatory reason**, stored permanently. A trail of *what* changed
+   without *why* answers the wrong question; an incident review asks why.
+
+4. **The emergency stop has two independent paths** (resolves **C-11**):
+   - remote: the EA polls `GET /halt`
+   - local: the sentinel **file** exists — content irrelevant, existence is the signal
+   The local path is deliberately the dumbest mechanism available, because it must work when
+   everything else does not. An operator with only a file manager can stop the system.
+   Verified by killing the backend process and engaging via the CLI.
+
+5. **The sentinel is written BEFORE the database record**, and a failed removal reports failure. If
+   the process dies mid-engage, the outcome that matters has already happened; and reporting a clear
+   while the EA stays halted would be a lie the operator acts on.
+
+6. **Tokens are scrypt-hashed, shown once, never recoverable.** Comparison is constant-time and does
+   not short-circuit on a match. A stolen database file is not a working credential.
+
+7. **Undecided config values are flagged as undecided** in the API and rendered in orange. A settings
+   screen showing `risk_percent_per_trade = 10` with no comment implies someone chose 10 on purpose
+   and that it works. Neither is currently true (ADR-016).
+
+8. **SQLite is what is built and tested.** ADR-004's PostgreSQL remains the target and the DDL stays
+   portable, but Postgres is not installed here and claiming it works would be untested.
+
+**⚠️ Limitation stated rather than hidden.** Under ADR-001's split deployment the backend cannot
+write a file on another machine, so the local path requires VPS access there. The API reports which
+paths are actually live and the dashboard says "local file path unavailable from this host" rather
+than implying a protection that is absent. The case neither path covers — backend down *and* no VPS
+access — is why the EA's `RiskGate` holds the hard limits independently (EX-18).
+
+**Bugs found while building, both silent:**
+
+- `from __future__ import annotations` made FastAPI resolve the auth dependency against module
+  globals, where a factory-local alias was invisible — so every authenticated route answered **422
+  instead of 401**. Looks like a validation error, not a wiring fault.
+- `vars()` raises on `slots=True` dataclasses. Second time this project has hit it; `asdict` is the
+  accessor.
+- The one-time bootstrap token was print-buffered and appeared after uvicorn's output. For a
+  credential shown once and unrecoverable, that is a real usability defect. Now flushed.
+
+**Deferred with reasons:** Tauri wrapper (Rust toolchain absent; wraps the same page), PostgreSQL
+deployment, HTTPS (binds to localhost; TLS is Phase 9), native mobile (ADR-002), multi-user roles
+(one operator), live position panels (nothing trading).
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:

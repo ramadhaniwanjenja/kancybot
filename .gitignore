@@ -70,6 +70,12 @@ scratch/
 tmp/
 *.db
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# The emergency-stop sentinel is machine state, never source. Committing
+# one would mean a fresh clone halts trading for no stated reason.
+goldai_emergency_stop.txt
 .DS_Store
 .idea/
 .vscode/*

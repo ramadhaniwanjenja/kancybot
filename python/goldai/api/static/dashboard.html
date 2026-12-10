@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOLD AI TRADER — Control Surface</title>
+<!--
+  Single file, no build step, no npm, no CDN.
+
+  An npm toolchain would add a lockfile, a dependency tree to audit, and one
+  more thing that can break between the operator and the emergency stop.
+  Everything here works from a file the browser already has.
+
+  The emergency stop is deliberately the first thing on the page and needs no
+  scrolling on a phone.
+-->
+<style>
+  :root {
+    --bg: #11151c; --panel: #1a2029; --line: #2b333f;
+    --text: #e6e9ee; --muted: #8b95a5;
+    --ok: #3ba776; --warn: #d39a2b; --bad: #d4504e; --accent: #4a90d9;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6f9; --panel: #fff; --line: #dce1e8;
+      --text: #1a2029; --muted: #5d6675;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px; margin-bottom: 16px;
+  }
+  .panel h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0 0 12px;
+  }
+  /* The stop panel is first and visually unmissable. */
+  #stop-panel { border: 2px solid var(--bad); }
+  #stop-panel.engaged { background: color-mix(in srgb, var(--bad) 14%, var(--panel)); }
+  button {
+    font: inherit; padding: 10px 16px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel);
+    color: var(--text); cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.danger {
+    background: var(--bad); border-color: var(--bad); color: #fff;
+    font-weight: 650; font-size: 16px; padding: 14px 22px; width: 100%;
+  }
+  button.resume { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 99px;
+    font-size: 12px; font-weight: 600;
+  }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
+  .pill.bad { background: color-mix(in srgb, var(--bad) 22%, transparent); color: var(--bad); }
+  .pill.warn { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; }
+  .muted { color: var(--muted); }
+  .flag {
+    background: color-mix(in srgb, var(--warn) 16%, transparent);
+    border-left: 3px solid var(--warn); padding: 8px 10px;
+    margin-top: 6px; font-size: 13px; border-radius: 0 6px 6px 0;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .modules { display: grid; gap: 10px; }
+  .module {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  input[type=text], input[type=password] {
+    font: inherit; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    min-width: 0; flex: 1;
+  }
+  .token-row { display: flex; gap: 8px; align-items: center; }
+  code { font-size: 13px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .err { color: var(--bad); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>GOLD AI TRADER</h1>
+  <span id="conn" class="pill warn">connecting…</span>
+  <span class="muted" style="margin-left:auto;font-size:13px">
+    This service cannot place orders — MQL5 owns execution
+  </span>
+</header>
+
+<main>
+
+  <!-- Token entry. Stored in sessionStorage only: it is gone when the tab
+       closes, so a shared machine does not keep a working credential. -->
+  <div class="panel" id="auth-panel">
+    <h2>API token</h2>
+    <div class="token-row">
+      <input type="password" id="token" placeholder="paste your bearer token"
+             autocomplete="off">
+      <button onclick="saveToken()">Use</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">
+      Kept in this tab only (<code>sessionStorage</code>), never written to disk.
+      Create one with <code>goldai-api --bootstrap-token laptop</code>.
+    </p>
+    <p id="auth-err" class="err"></p>
+  </div>
+
+  <!-- EMERGENCY STOP — first, always visible, no scrolling needed. -->
+  <div class="panel" id="stop-panel">
+    <h2>Emergency stop</h2>
+    <div id="stop-state" class="row" style="margin-bottom:12px">
+      <span class="pill warn">unknown</span>
+    </div>
+    <div id="stop-actions"></div>
+    <p class="muted" style="margin:12px 0 0;font-size:13px">
+      Blocks <strong>new entries only</strong>. Open positions keep being
+      managed and protected (NW-7 / EX-11).
+    </p>
+    <div id="stop-paths" class="muted" style="font-size:13px;margin-top:6px"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Modules</h2>
+    <div id="modules" class="modules"><span class="muted">loading…</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Configuration</h2>
+    <div class="scroll">
+      <table id="config"><tbody>
+        <tr><td class="muted">loading…</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Recent events</h2>
+    <div class="scroll">
+      <table id="events"><tbody>
+        <tr><td class="muted">loading…</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+</main>
+
+<script>
+"use strict";
+
+const KEY = "goldai_token";
+let token = sessionStorage.getItem(KEY) || "";
+
+function setConn(text, cls) {
+  const el = document.getElementById("conn");
+  el.textContent = text;
+  el.className = "pill " + cls;
+}
+
+function saveToken() {
+  token = document.getElementById("token").value.trim();
+  sessionStorage.setItem(KEY, token);
+  document.getElementById("auth-err").textContent = "";
+  refresh();
+}
+
+async function api(path, options) {
+  const opts = options || {};
+  const headers = Object.assign(
+    { "Content-Type": "application/json" },
+    token ? { Authorization: "Bearer " + token } : {}
+  );
+  const response = await fetch(path, Object.assign({ headers }, opts));
+  if (response.status === 401) {
+    throw new Error("unauthorised — check the token");
+  }
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { detail = (await response.json()).detail || detail; } catch (e) { /* keep */ }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+function esc(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// ----------------------------------------------------------- emergency stop
+
+function renderStop(halt) {
+  const panel = document.getElementById("stop-panel");
+  const state = document.getElementById("stop-state");
+  const actions = document.getElementById("stop-actions");
+
+  if (halt.halt) {
+    panel.classList.add("engaged");
+    state.innerHTML =
+      '<span class="pill bad">ENGAGED</span> ' +
+      '<span>' + esc(halt.reason) + '</span>' +
+      (halt.engaged_at ? ' <span class="muted">since ' + esc(halt.engaged_at) + '</span>' : "");
+    actions.innerHTML =
+      '<div class="row">' +
+      '<input type="text" id="confirm" placeholder="type: RESUME TRADING">' +
+      '<button class="resume" onclick="clearStop()">Clear stop</button>' +
+      '</div>' +
+      '<p class="muted" style="font-size:13px;margin:8px 0 0">' +
+      'The phrase is required so a stray click cannot resume trading.</p>';
+  } else {
+    panel.classList.remove("engaged");
+    state.innerHTML =
+      '<span class="pill ok">not engaged</span> ' +
+      '<span class="muted">trading permitted by this gate</span>';
+    actions.innerHTML =
+      '<div class="row" style="margin-bottom:10px">' +
+      '<input type="text" id="reason" placeholder="reason (recorded)">' +
+      '</div>' +
+      '<button class="danger" onclick="engageStop()">EMERGENCY STOP</button>';
+  }
+
+  const paths = (halt.paths_live || []);
+  const local = paths.indexOf("local_file") >= 0;
+  document.getElementById("stop-paths").innerHTML =
+    "Paths live: " + paths.map(esc).join(", ") +
+    (local
+      ? ""
+      : ' — <strong>local file path unavailable from this host</strong>' +
+        " (MT5 is elsewhere). Use the VPS, or run" +
+        " <code>goldai-emergency-stop</code> there.");
+}
+
+async function engageStop() {
+  const reason = (document.getElementById("reason").value || "").trim()
+    || "engaged from the dashboard";
+  try {
+    renderStop(await api("/emergency-stop", {
+      method: "POST", body: JSON.stringify({ reason })
+    }));
+    loadEvents();
+  } catch (e) { alert("Could not engage: " + e.message); }
+}
+
+async function clearStop() {
+  const confirmation = document.getElementById("confirm").value || "";
+  try {
+    await api("/emergency-stop/clear", {
+      method: "POST", body: JSON.stringify({ confirmation })
+    });
+    refresh();
+  } catch (e) { alert(e.message); }
+}
+
+// ------------------------------------------------------------------ modules
+
+async function renderModules() {
+  const modules = await api("/modules");
+  document.getElementById("modules").innerHTML = modules.map(function (m) {
+    return '<div class="module">' +
+      "<div><strong>" + esc(m.module) + "</strong> " +
+      '<span class="pill ' + (m.enabled ? "ok" : "warn") + '">' +
+      (m.enabled ? "ON" : "OFF") + "</span></div>" +
+      '<button onclick="toggleModule(\'' + esc(m.module) + "', " +
+      (!m.enabled) + ')">Turn ' + (m.enabled ? "OFF" : "ON") + "</button>" +
+      "</div>";
+  }).join("");
+}
+
+async function toggleModule(module, enabled) {
+  const reason = prompt(
+    "Reason for switching " + module + " " + (enabled ? "ON" : "OFF") +
+    "?\n\nRequired — every change is audited (LN-3)."
+  );
+  if (!reason) { return; }
+  try {
+    await api("/modules/" + encodeURIComponent(module), {
+      method: "POST", body: JSON.stringify({ enabled, reason })
+    });
+    renderModules();
+    loadEvents();
+  } catch (e) { alert("Could not switch: " + e.message); }
+}
+
+// ------------------------------------------------------------------- config
+
+async function renderConfig() {
+  const rows = await api("/config");
+  const body = document.querySelector("#config tbody");
+  body.innerHTML =
+    "<tr><th>Key</th><th>Value</th><th>Source</th><th></th></tr>" +
+    rows.map(function (c) {
+      const flag = c.pending_decision
+        ? '<tr><td colspan="4"><div class="flag"><strong>Undecided:</strong> ' +
+          esc(c.pending_decision) + "</div></td></tr>"
+        : "";
+      return "<tr><td><code>" + esc(c.key) + "</code></td>" +
+        "<td class=num><strong>" + esc(c.value) + "</strong></td>" +
+        '<td><span class="pill ' + (c.is_default ? "warn" : "ok") + '">' +
+        (c.is_default ? "default" : "set") + "</span></td>" +
+        '<td><button onclick="editConfig(\'' + esc(c.key) + "', '" +
+        esc(c.value) + '\')">Change</button></td></tr>' + flag;
+    }).join("");
+}
+
+async function editConfig(key, current) {
+  const value = prompt("New value for " + key, current);
+  if (value === null) { return; }
+  const reason = prompt(
+    "Reason for changing " + key + "?\n\nRequired — every change is audited (LN-3)."
+  );
+  if (!reason) { return; }
+  try {
+    await api("/config", {
+      method: "POST", body: JSON.stringify({ key, value, reason })
+    });
+    renderConfig();
+    loadEvents();
+  } catch (e) { alert("Could not change: " + e.message); }
+}
+
+// ------------------------------------------------------------------- events
+
+async function loadEvents() {
+  const events = await api("/events?limit=40");
+  const body = document.querySelector("#events tbody");
+  if (!events.length) {
+    body.innerHTML = '<tr><td class="muted">no events yet</td></tr>';
+    return;
+  }
+  body.innerHTML =
+    "<tr><th>When</th><th>Kind</th><th>Detail</th><th>Who</th></tr>" +
+    events.map(function (e) {
+      return "<tr><td class=muted>" + esc(e.occurred_at.slice(0, 19)) +
+        "</td><td><code>" + esc(e.kind) + "</code></td><td>" +
+        esc(e.detail) + "</td><td class=muted>" + esc(e.actor) + "</td></tr>";
+    }).join("");
+}
+
+// ------------------------------------------------------------------ refresh
+
+async function refresh() {
+  if (!token) {
+    setConn("token needed", "warn");
+    return;
+  }
+  try {
+    renderStop(await api("/halt"));
+    setConn("connected", "ok");
+    document.getElementById("auth-err").textContent = "";
+    await Promise.all([renderModules(), renderConfig(), loadEvents()]);
+  } catch (e) {
+    setConn("error", "bad");
+    document.getElementById("auth-err").textContent = e.message;
+  }
+}
+
+if (token) { document.getElementById("token").value = token; }
+refresh();
+// Poll the halt state only. Re-fetching every table on a timer would fight
+// with the operator typing a reason into a prompt.
+setInterval(async function () {
+  if (!token) { return; }
+  try {
+    renderStop(await api("/halt"));
+    setConn("connected", "ok");
+  } catch (e) { setConn("error", "bad"); }
+}, 5000);
+</script>
+</body>
+</html>

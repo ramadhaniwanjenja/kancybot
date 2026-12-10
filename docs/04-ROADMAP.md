@@ -281,7 +281,33 @@ scalping is paused (NW-10).
 
 ---
 
-## Phase 7 — Backend, database, control surface
+## Phase 7 — Backend, database, control surface ✅ **COMPLETE — gate met on all three clauses**
+
+- ✅ `docs/specs/control-surface-spec.md` written first
+- ✅ `db/schema.py` — migrations; **config is append-only**, so the audit cannot be skipped
+- ✅ `db/store.py` — config/modules/stops, change + audit row in one transaction
+- ✅ `api/security.py` — scrypt-hashed tokens, constant-time compare, no plaintext stored
+- ✅ `api/killswitch.py` — **dual-path emergency stop** (C-11 resolved)
+- ✅ `api/app.py` + `api/static/dashboard.html` — FastAPI + single-file responsive UI
+- ✅ `cli/emergency_stop.py` — the local path, works with the backend down
+- ✅ [`17-CONTROL-SURFACE-REPORT.md`](17-CONTROL-SURFACE-REPORT.md) — 66 tests
+- ✅ [`operations/running-the-app.md`](operations/running-the-app.md)
+
+**Gate verified:**
+
+| Clause | Result |
+|---|---|
+| Stop works from the UI **and** locally with the backend down | ✅ demonstrated by killing the server process |
+| Every parameter change audited | ✅ structurally — `config_history` IS the config; there is no UPDATE to bypass |
+| No credentials reach the client | ✅ swept across every route; DB holds no plaintext token |
+
+The backend **cannot place a trade** — no order route exists, asserted against the OpenAPI schema.
+
+Deferred with reasons: Tauri wrapper (needs a Rust toolchain, wraps the same page), PostgreSQL
+(not installed — SQLite is what is tested), HTTPS (binds to 127.0.0.1; TLS is a Phase 9 deployment
+task), live position panels (nothing is trading).
+
+### Original scope, for reference
 
 - FastAPI backend, PostgreSQL schema, migrations, auth, audit trail, notifications.
 - Responsive web dashboard; Tauri wrapper for **Linux and Windows** (ADR-002).
