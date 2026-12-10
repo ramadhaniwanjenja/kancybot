@@ -279,7 +279,9 @@ void OnStart()
 
    //--- manifest: the ingester relies on this for the UTC conversion
    string manifest = "{";
-   manifest += StringFormat("\"generated_by\":\"GoldAiTrader/HistoryExport 1.00\",");
+   // Plain concatenation: MQL5's StringFormat requires at least one argument
+   // after the format string, so a constant needs no formatting call at all.
+   manifest += "\"generated_by\":\"GoldAiTrader/HistoryExport 1.00\",";
    manifest += StringFormat("\"generated_at_server\":\"%s\",",
                             TimeToString(TimeCurrent(), TIME_DATE | TIME_SECONDS));
    manifest += StringFormat("\"generated_at_gmt\":\"%s\",",
