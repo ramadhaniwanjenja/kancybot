@@ -113,19 +113,47 @@ CARRY         : -1.2548 per night if held
 DRY RUN - approved, but nothing was placed.
 ```
 
+### First: turn AutoTrading ON
+
+Look at the **AutoTrading** button in the MetaTrader toolbar. It must be **green/enabled**.
+
+If it's off, every verdict will be **`trading_disabled`** — which is correct behaviour (an order from
+a script still needs AutoTrading), but it masks every other check, so no other test tells you
+anything until this is on.
+
 ### Now prove the gate actually refuses things
 
-Re-run it with each of these. **Every one should be refused** — that's the gate working:
+> ⚠️ **CHANGE ONE SETTING AT A TIME AND PUT IT BACK.** The gate stops at the **first** reason, by
+> design, so a leftover setting hides what you're trying to test. If `InpStrategy` is still
+> `icc_h4h1` from a previous run, *everything* comes back `strategy_not_executable` no matter what
+> else you change.
+>
+> **Baseline to return to between each test:**
+> `InpSymbolPattern=XAUUSD`, `InpStrategy=momentum_m1`, `InpStopDistance=0`, `InpExecute=false`,
+> and **no** `goldai_emergency_stop.txt` file.
 
-| Change | Expected verdict | Why |
+| Change (from baseline) | Expected verdict | Why |
 |---|---|---|
 | `InpStrategy` = `icc_h4h1` | `strategy_not_executable` | ICC is analysis-only (ADR-007) |
 | `InpStrategy` = `anything_else` | `strategy_not_executable` | It's an allow-list, not a deny-list |
 | `InpSymbolPattern` = `USOIL` | `symbol_disabled_by_config` | Oil isn't scalpable — spread is 29% of a median M1 bar |
 | `InpStopDistance` = `0.1` | `not_feasible` | Inside 2× the spread; refused, **not** silently widened |
-| `InpStopDistance` = `50` | `sizing_refused` | $50 stop needs less than the minimum lot at 10% risk |
+| `InpStopDistance` = `50` | `sizing_refused` | A $50 stop needs less than the minimum lot at 10% risk |
 
 If any of those is **approved**, that's a bug — tell me which one.
+
+**Why the order of refusals matters.** The gate reports the *most important* reason, not the first
+one it happens to notice. So the priority is:
+
+```
+emergency stop  >  AutoTrading / account  >  symbol allowed  >  strategy allowed
+                >  news  >  session  >  loss limits  >  basket  >  spread
+                >  cooldown  >  sizing  >  exposure  >  margin
+```
+
+That's why `USOIL` + AutoTrading-off reports `trading_disabled` rather than
+`symbol_disabled_by_config` — the terminal blocking all trading is the more fundamental fact. During
+a real incident you want the gate naming the actual cause, not an incidental one.
 
 ### Test the emergency stop
 
@@ -144,11 +172,22 @@ whole reason it exists.
 Only after Steps 2 and 3 look right.
 
 1. Make sure **`goldai_emergency_stop.txt` is deleted**.
-2. Check the **AutoTrading button** in the MetaTrader toolbar is **green/enabled**.
-3. Run `MockSignal` with:
-   - `InpSymbolPattern` = `XAUUSD`
-   - **`InpExecute` = `true`** ← now true
+2. Check the **AutoTrading button** is **green/enabled**.
+3. Run `MockSignal` with **all of these** — not just `InpExecute`:
+
+   | Setting | Value |
+   |---|---|
+   | `InpSymbolPattern` | `XAUUSD` |
+   | **`InpStrategy`** | **`momentum_m1`** ← reset this if you were testing refusals |
+   | **`InpStopDistance`** | **`0`** ← reset this too |
+   | `InpBuy` | `true` |
+   | **`InpExecute`** | **`true`** |
+
 4. Click **OK**.
+
+> The commonest mistake here is leaving `InpStrategy` on `icc_h4h1` from the refusal tests. You'll
+> get `strategy_not_executable` and no order — which is the gate working correctly, just not the
+> test you meant to run.
 
 **Expected:**
 

@@ -85,3 +85,8 @@ goldai_specs.json
 goldai_history/
 *_specs.json
 !python/tests/fixtures/*.json
+
+# MT5 log exports — contain the account login. Repo is PUBLIC.
+*.log
+2[0-9][0-9][0-9][0-9][0-9][0-9][0-9].log
+goldai_journal.jsonl
