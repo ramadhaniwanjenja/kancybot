@@ -3,7 +3,7 @@
 **You do not need Python. You do not need the backend. You do not need the
 dashboard.** The scalper now runs inside the EA.
 
-**7 steps. About 10 minutes.**
+**3 steps. About 3 minutes.**
 
 ---
 
@@ -20,61 +20,47 @@ not evidence. The EA refuses to start on a live account.
 
 ---
 
-## Step 0 — make sure no emergency stop is active ⚠
-
-**Do this first.** If the stop is on, the EA refuses every single trade and the
-only clue is one line of JSON among hundreds. This cost an hour the first time.
+## Step 1 — run one command
 
 ```bash
 cd ~/projects/KancyGold
-.venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files"
+./scripts/install-to-mt5.sh
 ```
 
-That command **only reports** — it changes nothing. You want:
+That copies all 16 files into MetaTrader, **verifies every one byte-for-byte**,
+compiles the EA, and tells you whether an emergency stop is active. You want to
+see:
 
 ```
-No emergency stop engaged — trading is permitted by this gate.
+copied and verified:
+  10 headers
+  1 expert(s)
+  5 script(s)
+
+compiling with MetaEditor...
+  Result: 0 errors, 1 warnings, ...
+
+emergency stop: clear
 ```
 
-If instead it says **ENGAGED**, clear it:
+One `warning 68 ... MQL5 Market` is expected and harmless — it is about
+publishing to MetaQuotes' store, not about this code.
 
-```bash
-.venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files" \
-  --clear --confirm 'RESUME TRADING'
-```
+> **Why a script.** Copying eleven files across three folders by hand is how
+> `Experts/GoldAiTrader/` ended up empty last time: the headers went across and
+> the EA did not, so there was nothing to attach and no inputs to see — and
+> nothing said so. The script verifies instead of assuming.
 
-> The EA now also shouts about this at startup, in the Experts tab:
-> `## EMERGENCY STOP IS ACTIVE - NOTHING WILL TRADE ##`, with the file path and
-> how to undo it. You should not have to go looking again.
+If it says **EMERGENCY STOP IS ACTIVE**, it prints the exact command to clear
+it. Run that, then run the script again.
 
-## Step 1 — copy the files into MetaTrader
+## Step 2 — AutoTrading ON, then refresh the Navigator
 
-1. MetaTrader 5 → **File → Open Data Folder**
-2. Copy from this project into the matching folders:
+1. The **AutoTrading** button in the top toolbar must be **green**. If red, click it.
+2. **Right-click in the Navigator panel → Refresh.** MetaTrader caches the list;
+   without this the newly compiled EA may not appear.
 
-| From | To |
-|---|---|
-| `mql5/Include/GoldAiTrader/*.mqh` (all of them) | `MQL5\Include\GoldAiTrader\` |
-| `mql5/Experts/GoldAiTrader/GoldAiTrader.mq5` | `MQL5\Experts\GoldAiTrader\` |
-
-There is a **new** file this time: `ScalperV2.mqh`. Make sure it goes across.
-
-## Step 2 — compile
-
-1. Press **F4** (MetaEditor)
-2. Open `Experts\GoldAiTrader\GoldAiTrader.mq5`
-3. Press **F7**
-4. You want **0 errors**
-
-If you get errors, paste the exact text from the bottom panel and I will fix
-them. Do not try to work around them.
-
-## Step 3 — check AutoTrading is ON
-
-The **AutoTrading** button in the top toolbar must be **green**. If it is red,
-click it. Nothing trades while it is red, and that catches everyone.
-
-## Step 4 — attach the EA to a chart
+## Step 3 — attach the EA to a chart
 
 > ⚠ **`GoldAiTrader` is the EA. `MockSignal` is not.**
 >
@@ -92,17 +78,26 @@ click it. Nothing trades while it is red, and that catches everyone.
 3. In the dialog, the **Common** tab: tick **Allow Algo Trading**
 4. Go to the **Inputs** tab
 
-## Step 5 — set these three inputs
+## Step 3b — set the first three inputs
 
-Leave everything else alone.
+The Inputs tab now opens with this at the very top:
 
-| Input | Set to | Why |
-|---|---|---|
-| `InpScalpingEnabled` | **true** | Turns the scalper on. Default is off |
-| `InpScalpSessionStartUtc` | **0** | See the note below |
-| `InpScalpSessionEndUtc` | **0** | See the note below |
+```
+=== 1. SCALPING ENGINE (set this to trade) ===
+  InpScalpingEnabled        false     <-- set to true
+  InpScalpSessionStartUtc   13        <-- set to 0
+  InpScalpSessionEndUtc     17        <-- set to 0
+  InpScalpRolloverStartUtc  20
+  ...
+```
 
-Click **OK**.
+**They are the first three rows. No scrolling.**
+
+Previously these were inputs 40, 41 and 42 of 62 in one unlabelled list, which
+is why you could not find them. There are now numbered section headers and the
+scalping block was moved to the top.
+
+Double-click a value to edit it, then click **OK**.
 
 ### Why set both session hours to 0
 
@@ -117,7 +112,7 @@ away.
 **Put them back to 13 and 17 once you have seen a trade.** Trading all day is
 measurably worse.
 
-## Step 6 — watch it
+## Step 4 — watch it
 
 In MetaTrader, bottom panel → **Experts** tab. You should see:
 
@@ -180,12 +175,18 @@ broker's server, not in the EA.
 | **The emergency-stop popup is gone** (`InpAlertOnEmergencyStop`, default **false**) | `Alert()` is a modal window that freezes the whole terminal — that is why your Toolbox got stuck on Mailbox. The stop is still recorded in the Journal, the JSONL log and the sentinel file |
 | **Module switches are one click** | No more typing a reason. The change is still recorded with who, what and when — that is what the requirement actually asked for |
 | **The scalper runs in the EA** | No Python, no network, no backend between a bar closing and an order |
+| **`./scripts/install-to-mt5.sh`** | Copies, verifies and compiles in one command. Hand-copying 11 files is how the EA went missing |
+| **Inputs have numbered sections, scalping first** | It was input 40 of 62 in a flat list. Now it is input 1 |
 
 ---
 
 ## If you only remember one thing
 
-**No emergency stop + AutoTrading green + `GoldAiTrader` on an M1 chart +
-`InpScalpingEnabled = true` + both session hours `0`.**
+```bash
+cd ~/projects/KancyGold && ./scripts/install-to-mt5.sh
+```
+
+Then: AutoTrading green → Navigator refresh → drag **GoldAiTrader** onto
+**XAUUSDm M1** → set the **first three inputs** to `true`, `0`, `0`.
 
 That is it.

@@ -27,7 +27,7 @@
 //|  it cannot be bent to fit one.                                   |
 //+------------------------------------------------------------------+
 #property copyright   "GOLD AI TRADER"
-#property version     "0.2"
+#property version     "0.20"
 #property description "XAUUSD/USOIL/BTCUSD/USTEC execution engine with hard risk controls."
 #property description "Phase 2: execution and risk only - no strategy is included yet."
 

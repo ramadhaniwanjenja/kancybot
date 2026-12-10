@@ -31,130 +31,6 @@
 //| F-9). The default is REFUSE, and the EA checks the account is a  |
 //| demo independently of these flags.                               |
 //+------------------------------------------------------------------+
-input bool   InpAllowLiveTrading      = false;        // Allow live (non-demo) trading
-input string InpLiveAuthToken         = "";           // Live authorisation token (required if live)
-input bool   InpAllowStopWidening     = false;        // Widen a sub-floor stop instead of refusing
-
-//+------------------------------------------------------------------+
-//| PER-TRADE SIZING  (ADR-010)                                      |
-//+------------------------------------------------------------------+
-input double InpRiskPercentPerTrade   = 10.0;         // Risk % of equity per trade
-input double InpRiskPercentHardCap    = 25.0;         // Hard ceiling, guards a mistyped risk %
-input double InpStopAtrMultiple       = 1.5;          // Stop = this x p75 true range
-input double InpSpreadMultipleFloor   = 2.0;          // A stop must clear this many spreads
-
-//+------------------------------------------------------------------+
-//| EXPOSURE CAPS                                                    |
-//|                                                                  |
-//| MaxPortfolioRiskPercent is correlation-derived: gold, nasdaq and |
-//| bitcoin correlate 0.20-0.51 on H1 returns, so three positions at |
-//| 10% behave like ~23%, not 30% (docs/10-DATA-REPORT.md §6).       |
-//+------------------------------------------------------------------+
-input int    InpMaxPositions          = 5;            // Max simultaneous positions (SRS §2)
-input double InpMaxCombinedVolume     = 0.05;         // Max combined lots (SRS §2)
-input double InpMaxBasketRiskPercent  = 20.0;         // Max open risk in one basket, % of equity
-input double InpMaxSymbolRiskPercent  = 20.0;         // Max open risk on one symbol, % of equity
-input double InpMaxPortfolioRiskPct   = 25.0;         // Max open risk across all symbols, %
-
-//+------------------------------------------------------------------+
-//| LOSS LIMITS                                                      |
-//|                                                                  |
-//| The daily limit counts REALIZED + FLOATING (SRS §3.7, RM-13).    |
-//| A limit that only sees realized P/L lets an open basket blow     |
-//| straight past it.                                                |
-//+------------------------------------------------------------------+
-//--- The basket profit target is DERIVED from measured round-trip cost rather
-//--- than set as a fixed dollar figure, because the same dollar means something
-//--- different on each of the four instruments: a 5-position basket must clear
-//--- 0.8x ATR on nasdaq but 2.9x on oil just to break even
-//--- (docs/10-DATA-REPORT.md §5.3). Deriving it from live spread also widens the
-//--- target automatically when conditions deteriorate.
-input double InpBasketTargetCostMult  = 2.0;          // Basket target = this x round-trip cost
-input double InpMaxBasketLossPercent  = 20.0;         // Max basket loss, % of equity (RM-5)
-input double InpDailyMaxLossPercent   = 20.0;         // Max daily loss, % of equity (RM-6)
-input int    InpMaxConsecLosingBaskets= 3;            // Max consecutive losing baskets (RM-8)
-input int    InpMaxDailyTrades        = 10;           // Max trades per day (RM-9)
-
-//+------------------------------------------------------------------+
-//| MARKET-CONDITION GATES                                           |
-//|                                                                  |
-//| Max spread is the measured p99 per symbol, in PRICE units.       |
-//| Enforced LIVE rather than taken from backtest data: the demo     |
-//| feed reports an identical spread in all 24 hours, which cannot   |
-//| be true of a live feed (docs/10-DATA-REPORT.md §4, risk P-9).    |
-//+------------------------------------------------------------------+
-input double InpMaxSpreadXauusd       = 0.26;         // Max spread, XAUUSDm (price)
-input double InpMaxSpreadUsoil        = 0.02;         // Max spread, USOILm (price)
-input double InpMaxSpreadBtcusd       = 6.40;         // Max spread, BTCUSDm (price)
-input double InpMaxSpreadUstec        = 3.60;         // Max spread, USTECm (price)
-
-input int    InpEntryCooldownSeconds  = 300;          // Cooldown between entries (RM-11)
-input int    InpPostNewsWaitSeconds   = 900;          // Wait after a news release (RM-12)
-input int    InpNewsBlackoutBeforeSec = 1800;         // Blackout before a release (SRS §5.4)
-
-//+------------------------------------------------------------------+
-//| BASKET BEHAVIOUR  (ADR-006)                                      |
-//+------------------------------------------------------------------+
-input bool   InpAllowOpposingBaskets  = false;        // Permit simultaneous long and short baskets
-
-//+------------------------------------------------------------------+
-//| SYMBOLS  (ADR-012)                                               |
-//|                                                                  |
-//| Patterns, not exact names: the broker suffixes symbols. USOIL is |
-//| absent from the scalping list on purpose — its measured spread   |
-//| is 29% of a median M1 range, so a round trip costs 59% of an     |
-//| average bar (docs/10-DATA-REPORT.md §4). It stays enabled for    |
-//| H1/H4 analysis, where it is also a portfolio diversifier.        |
-//+------------------------------------------------------------------+
-input string InpScalpSymbols          = "XAUUSD,BTCUSD,USTEC";  // Symbols the scalper may trade
-input string InpAnalysisSymbols       = "XAUUSD,USOIL,BTCUSD,USTEC"; // Symbols analysed only
-
-//+------------------------------------------------------------------+
-//| STRATEGIES                                                       |
-//|                                                                  |
-//| An ALLOW-LIST, not a deny-list: anything unrecognised cannot     |
-//| place an order. ICC is deliberately absent (ADR-007) — it is     |
-//| analysis-only, and its measured gold H1 stop risks 38% of a $100 |
-//| account at the minimum lot. This is the second of two            |
-//| independent guards; the analysis service also never submits ICC  |
-//| signals to the order endpoint.                                   |
-//+------------------------------------------------------------------+
-input string InpExecutableStrategies  = "momentum_m1,scalp_v2_local";  // Strategies permitted to trade
-
-//+------------------------------------------------------------------+
-//| SIGNAL TRANSPORT  (ADR-003)                                      |
-//+------------------------------------------------------------------+
-input string InpSignalEndpoint        = "";           // HTTPS endpoint for signals (blank = off)
-input string InpSignalHmacKey         = "";           // Shared secret verifying the envelope
-input int    InpSignalTtlSeconds      = 45;           // Reject signals older than this (EX-19)
-input int    InpSignalPollMs          = 1000;         // Poll interval
-
-//+------------------------------------------------------------------+
-//| EXECUTION                                                        |
-//+------------------------------------------------------------------+
-input ulong  InpMagicNumber           = 20261210;     // Identifies this EA's positions
-input int    InpMaxSlippagePoints     = 30;           // Max deviation on a market order
-input int    InpOrderRetries          = 3;            // Retries on a retryable broker error
-input int    InpRetryBackoffMs        = 250;          // Initial backoff; doubles each retry
-
-//+------------------------------------------------------------------+
-//| KILL SWITCH  (C-11, dual path)                                   |
-//|                                                                  |
-//| Two INDEPENDENT paths, because a single remote path is useless   |
-//| exactly when it is needed most — when the network is down.       |
-//| The local sentinel is a file in MQL5\Files that works with no    |
-//| connectivity at all.                                             |
-//+------------------------------------------------------------------+
-input string InpKillSwitchFile        = "goldai_emergency_stop.txt";  // Local sentinel file
-input int    InpKillSwitchCheckMs     = 1000;         // How often to check for it
-input bool   InpAlertOnEmergencyStop  = false;        // Pop up an Alert box on stop (OFF)
-//--- Alert() opens a MODAL window that blocks the whole terminal UI until
-//--- dismissed - under Wine it often opens behind the main window or
-//--- off-screen, which looks like MetaTrader has frozen. Default OFF: the
-//--- stop is already recorded in the Journal, in the JSONL log and in the
-//--- sentinel file, so the Alert adds noise rather than information.
-
-//+------------------------------------------------------------------+
 //| LOCAL SCALPING ENGINE (docs/specs/scalper-v2-spec.md)            |
 //|                                                                  |
 //| Signals computed INSIDE the EA, so demo testing needs no Python, |
@@ -166,6 +42,7 @@ input bool   InpAlertOnEmergencyStop  = false;        // Pop up an Alert box on 
 //|   server-side stop, is managed, closes with a recorded reason -   |
 //|   not the strategy.                                              |
 //+------------------------------------------------------------------+
+input group "=== 1. SCALPING ENGINE (set this to trade) ==="
 input bool   InpScalpingEnabled       = false;  // Local scalping engine ON/OFF
 input int    InpScalpSessionStartUtc  = 13;     // Session start hour, UTC (both 0 = always)
 input int    InpScalpSessionEndUtc    = 17;     // Session end hour, UTC (exclusive)
@@ -189,8 +66,145 @@ input double InpScalpCostFloor        = 4.0;    // Target must clear N x spread
 input int    InpScalpSignalTtlSec     = 30;     // Signal validity, seconds
 
 //+------------------------------------------------------------------+
+input group "=== 2. SAFETY ==="
+input bool   InpAllowLiveTrading      = false;        // Allow live (non-demo) trading
+input string InpLiveAuthToken         = "";           // Live authorisation token (required if live)
+input bool   InpAllowStopWidening     = false;        // Widen a sub-floor stop instead of refusing
+
+//+------------------------------------------------------------------+
+//| PER-TRADE SIZING  (ADR-010)                                      |
+//+------------------------------------------------------------------+
+input group "=== 3. RISK PER TRADE ==="
+input double InpRiskPercentPerTrade   = 10.0;         // Risk % of equity per trade
+input double InpRiskPercentHardCap    = 25.0;         // Hard ceiling, guards a mistyped risk %
+input double InpStopAtrMultiple       = 1.5;          // Stop = this x p75 true range
+input double InpSpreadMultipleFloor   = 2.0;          // A stop must clear this many spreads
+
+//+------------------------------------------------------------------+
+//| EXPOSURE CAPS                                                    |
+//|                                                                  |
+//| MaxPortfolioRiskPercent is correlation-derived: gold, nasdaq and |
+//| bitcoin correlate 0.20-0.51 on H1 returns, so three positions at |
+//| 10% behave like ~23%, not 30% (docs/10-DATA-REPORT.md §6).       |
+//+------------------------------------------------------------------+
+input group "=== 4. EXPOSURE CAPS ==="
+input int    InpMaxPositions          = 5;            // Max simultaneous positions (SRS §2)
+input double InpMaxCombinedVolume     = 0.05;         // Max combined lots (SRS §2)
+input double InpMaxBasketRiskPercent  = 20.0;         // Max open risk in one basket, % of equity
+input double InpMaxSymbolRiskPercent  = 20.0;         // Max open risk on one symbol, % of equity
+input double InpMaxPortfolioRiskPct   = 25.0;         // Max open risk across all symbols, %
+
+//+------------------------------------------------------------------+
+//| LOSS LIMITS                                                      |
+//|                                                                  |
+//| The daily limit counts REALIZED + FLOATING (SRS §3.7, RM-13).    |
+//| A limit that only sees realized P/L lets an open basket blow     |
+//| straight past it.                                                |
+//+------------------------------------------------------------------+
+//--- The basket profit target is DERIVED from measured round-trip cost rather
+//--- than set as a fixed dollar figure, because the same dollar means something
+//--- different on each of the four instruments: a 5-position basket must clear
+//--- 0.8x ATR on nasdaq but 2.9x on oil just to break even
+//--- (docs/10-DATA-REPORT.md §5.3). Deriving it from live spread also widens the
+//--- target automatically when conditions deteriorate.
+input double InpBasketTargetCostMult  = 2.0;          // Basket target = this x round-trip cost
+input group "=== 5. LOSS LIMITS ==="
+input double InpMaxBasketLossPercent  = 20.0;         // Max basket loss, % of equity (RM-5)
+input double InpDailyMaxLossPercent   = 20.0;         // Max daily loss, % of equity (RM-6)
+input int    InpMaxConsecLosingBaskets= 3;            // Max consecutive losing baskets (RM-8)
+input int    InpMaxDailyTrades        = 10;           // Max trades per day (RM-9)
+
+//+------------------------------------------------------------------+
+//| MARKET-CONDITION GATES                                           |
+//|                                                                  |
+//| Max spread is the measured p99 per symbol, in PRICE units.       |
+//| Enforced LIVE rather than taken from backtest data: the demo     |
+//| feed reports an identical spread in all 24 hours, which cannot   |
+//| be true of a live feed (docs/10-DATA-REPORT.md §4, risk P-9).    |
+//+------------------------------------------------------------------+
+input group "=== 6. MARKET GATES ==="
+input double InpMaxSpreadXauusd       = 0.26;         // Max spread, XAUUSDm (price)
+input double InpMaxSpreadUsoil        = 0.02;         // Max spread, USOILm (price)
+input double InpMaxSpreadBtcusd       = 6.40;         // Max spread, BTCUSDm (price)
+input double InpMaxSpreadUstec        = 3.60;         // Max spread, USTECm (price)
+
+input int    InpEntryCooldownSeconds  = 300;          // Cooldown between entries (RM-11)
+input int    InpPostNewsWaitSeconds   = 900;          // Wait after a news release (RM-12)
+input int    InpNewsBlackoutBeforeSec = 1800;         // Blackout before a release (SRS §5.4)
+
+//+------------------------------------------------------------------+
+//| BASKET BEHAVIOUR  (ADR-006)                                      |
+//+------------------------------------------------------------------+
+input group "=== 7. BASKET BEHAVIOUR ==="
+input bool   InpAllowOpposingBaskets  = false;        // Permit simultaneous long and short baskets
+
+//+------------------------------------------------------------------+
+//| SYMBOLS  (ADR-012)                                               |
+//|                                                                  |
+//| Patterns, not exact names: the broker suffixes symbols. USOIL is |
+//| absent from the scalping list on purpose — its measured spread   |
+//| is 29% of a median M1 range, so a round trip costs 59% of an     |
+//| average bar (docs/10-DATA-REPORT.md §4). It stays enabled for    |
+//| H1/H4 analysis, where it is also a portfolio diversifier.        |
+//+------------------------------------------------------------------+
+input group "=== 8. SYMBOLS ==="
+input string InpScalpSymbols          = "XAUUSD,BTCUSD,USTEC";  // Symbols the scalper may trade
+input string InpAnalysisSymbols       = "XAUUSD,USOIL,BTCUSD,USTEC"; // Symbols analysed only
+
+//+------------------------------------------------------------------+
+//| STRATEGIES                                                       |
+//|                                                                  |
+//| An ALLOW-LIST, not a deny-list: anything unrecognised cannot     |
+//| place an order. ICC is deliberately absent (ADR-007) — it is     |
+//| analysis-only, and its measured gold H1 stop risks 38% of a $100 |
+//| account at the minimum lot. This is the second of two            |
+//| independent guards; the analysis service also never submits ICC  |
+//| signals to the order endpoint.                                   |
+//+------------------------------------------------------------------+
+input group "=== 9. STRATEGIES ==="
+input string InpExecutableStrategies  = "momentum_m1,scalp_v2_local";  // Strategies permitted to trade
+
+//+------------------------------------------------------------------+
+//| SIGNAL TRANSPORT  (ADR-003)                                      |
+//+------------------------------------------------------------------+
+input group "=== 10. SIGNAL TRANSPORT (Python; not needed for local scalping) ==="
+input string InpSignalEndpoint        = "";           // HTTPS endpoint for signals (blank = off)
+input string InpSignalHmacKey         = "";           // Shared secret verifying the envelope
+input int    InpSignalTtlSeconds      = 45;           // Reject signals older than this (EX-19)
+input int    InpSignalPollMs          = 1000;         // Poll interval
+
+//+------------------------------------------------------------------+
+//| EXECUTION                                                        |
+//+------------------------------------------------------------------+
+input group "=== 11. EXECUTION ==="
+input ulong  InpMagicNumber           = 20261210;     // Identifies this EA's positions
+input int    InpMaxSlippagePoints     = 30;           // Max deviation on a market order
+input int    InpOrderRetries          = 3;            // Retries on a retryable broker error
+input int    InpRetryBackoffMs        = 250;          // Initial backoff; doubles each retry
+
+//+------------------------------------------------------------------+
+//| KILL SWITCH  (C-11, dual path)                                   |
+//|                                                                  |
+//| Two INDEPENDENT paths, because a single remote path is useless   |
+//| exactly when it is needed most — when the network is down.       |
+//| The local sentinel is a file in MQL5\Files that works with no    |
+//| connectivity at all.                                             |
+//+------------------------------------------------------------------+
+input group "=== 12. EMERGENCY STOP ==="
+input string InpKillSwitchFile        = "goldai_emergency_stop.txt";  // Local sentinel file
+input int    InpKillSwitchCheckMs     = 1000;         // How often to check for it
+input bool   InpAlertOnEmergencyStop  = false;        // Pop up an Alert box on stop (OFF)
+//--- Alert() opens a MODAL window that blocks the whole terminal UI until
+//--- dismissed - under Wine it often opens behind the main window or
+//--- off-screen, which looks like MetaTrader has frozen. Default OFF: the
+//--- stop is already recorded in the Journal, in the JSONL log and in the
+//--- sentinel file, so the Alert adds noise rather than information.
+
+
+//+------------------------------------------------------------------+
 //| LOGGING                                                          |
 //+------------------------------------------------------------------+
+input group "=== 13. LOGGING ==="
 input string InpJournalFile           = "goldai_journal.jsonl";  // Append-only decision log
 input bool   InpVerboseLogging        = true;         // Log refusals as well as fills
 
