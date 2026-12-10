@@ -65,7 +65,9 @@ browser tab only and disappears when you close it.
 It is the first thing on the page, on purpose. You should not have to scroll to
 find it on a phone.
 
-Press it once now, while nothing is trading, so you know what it does:
+If you want to see what it does, press it — **but clear it straight after**.
+While it is engaged the EA refuses every trade, and that is easy to forget
+about an hour later. Pressing it now:
 
 - The button turns the panel red and the state reads **ENGAGED**
 - A file called `goldai_emergency_stop.txt` appears in your MT5 `Files` folder
@@ -94,7 +96,11 @@ that the file is there.
 So if everything else is broken, you have three ways to stop trading:
 
 ```bash
-# 1. the command line, no backend needed
+# 1. the command line, no backend needed. Note --engage: without it the
+#    command only REPORTS, so you can check the state safely.
+.venv/bin/goldai-emergency-stop "/path/to/MQL5/Files" --engage
+
+# check the state, changing nothing:
 .venv/bin/goldai-emergency-stop "/path/to/MQL5/Files"
 ```
 
@@ -130,16 +136,18 @@ EA holds its own hard risk limits internally and does not depend on any of this.
 | **Emergency stop** | Engage / clear. Always first on the page |
 | **Modules** | The three ON/OFF switches: scalping, ICC, news. All default OFF |
 | **Configuration** | Every setting, whether it is still a default, and **which ones are undecided** |
-| **Recent events** | Every change, who made it and why |
+| **Recent events** | Every change, who made it and when |
 
-### Why it asks "why?" every time
+### Switching a module is one click
 
-Every change to a setting or a module needs a reason typed in. That is
-requirement LN-3 — *no silent change of trading rules* — and the reason is
-stored with the change forever.
+No prompt, no typed justification. The change is still recorded permanently —
+what changed, from what, by whom and when — which is what requirement LN-3
+(*no silent change of trading rules*) actually asks for.
 
-It is mildly annoying by design. In three months, "why is risk set to 2%?" is a
-question you will want answered.
+An earlier version demanded a reason for every click. That made the three
+switches this app exists to operate tiresome without making the record any more
+complete, so it is gone. You can still supply a reason through the API if you
+want one on a particular change; blank is stored as `(no reason given)`.
 
 ### The orange "Undecided" flags
 

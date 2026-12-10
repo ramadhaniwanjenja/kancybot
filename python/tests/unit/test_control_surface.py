@@ -251,8 +251,37 @@ class TestEmergencyStopWithBackendDown:
         self, files_dir: Path
     ) -> None:
         """No app, no connection, no network — just a file."""
-        assert stop_cli.main([str(files_dir)]) == 0
+        assert stop_cli.main([str(files_dir), "--engage"]) == 0
         assert (files_dir / killswitch.SENTINEL_FILENAME).exists()
+
+    def test_the_bare_command_does_NOT_engage(self, files_dir: Path) -> None:
+        """Regression: the first version engaged by default.
+
+        The owner ran it once to see what it did and halted their own system
+        for an hour without realising. A destructive default on a command
+        somebody might run out of curiosity is the wrong trade — in a real
+        panic the fastest stop is MetaTrader's AutoTrading button anyway.
+        """
+        assert stop_cli.main([str(files_dir)]) == 0
+        assert not (files_dir / killswitch.SENTINEL_FILENAME).exists()
+
+    def test_the_status_output_names_the_command_that_engages(
+        self, files_dir: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """So someone exploring learns the right flag without consequence."""
+        stop_cli.main([str(files_dir)])
+        assert "--engage" in capsys.readouterr().out
+
+    def test_the_engaged_status_names_how_to_resume(
+        self, files_dir: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What was missing: a refusal that never said how to undo itself."""
+        stop_cli.main([str(files_dir), "--engage"])
+        capsys.readouterr()
+        stop_cli.main([str(files_dir)])
+        out = capsys.readouterr().out
+        assert "--clear" in out
+        assert killswitch.CLEAR_CONFIRMATION in out
 
     def test_the_sentinel_filename_matches_the_EA_input(self) -> None:
         """If these diverge, the local path silently stops working.
@@ -274,19 +303,19 @@ class TestEmergencyStopWithBackendDown:
         self, files_dir: Path
     ) -> None:
         """Whoever finds this file may not be whoever created it."""
-        stop_cli.main([str(files_dir)])
+        stop_cli.main([str(files_dir), "--engage"])
         body = (files_dir / killswitch.SENTINEL_FILENAME).read_text()
         assert "Delete this file" in body
         assert "emergency stop" in body.lower()
 
     def test_engaging_twice_is_harmless(self, files_dir: Path) -> None:
-        assert stop_cli.main([str(files_dir)]) == 0
-        assert stop_cli.main([str(files_dir)]) == 0
+        assert stop_cli.main([str(files_dir), "--engage"]) == 0
+        assert stop_cli.main([str(files_dir), "--engage"]) == 0
 
     def test_clearing_requires_the_confirmation_phrase(
         self, files_dir: Path
     ) -> None:
-        stop_cli.main([str(files_dir)])
+        stop_cli.main([str(files_dir), "--engage"])
         sentinel = files_dir / killswitch.SENTINEL_FILENAME
 
         assert stop_cli.main([str(files_dir), "--clear"]) == 2
@@ -308,7 +337,7 @@ class TestEmergencyStopWithBackendDown:
         assert stop_cli.main([str(files_dir), "--status"]) == 0
         assert not sentinel.exists()
 
-        stop_cli.main([str(files_dir)])
+        stop_cli.main([str(files_dir), "--engage"])
         assert stop_cli.main([str(files_dir), "--status"]) == 0
         assert sentinel.exists()
 

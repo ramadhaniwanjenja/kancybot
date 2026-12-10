@@ -2,9 +2,19 @@
 
 Usage::
 
-    goldai-emergency-stop /path/to/MQL5/Files            # engage
-    goldai-emergency-stop /path/to/MQL5/Files --status
-    goldai-emergency-stop /path/to/MQL5/Files --clear
+    goldai-emergency-stop <MQL5/Files>                   # SHOW status (safe)
+    goldai-emergency-stop <MQL5/Files> --engage          # STOP TRADING
+    goldai-emergency-stop <MQL5/Files> --clear --confirm 'RESUME TRADING'
+
+**The bare command only reports.** Engaging requires ``--engage``.
+
+The first version engaged by default, on the reasoning that the shortest
+command should work in a panic. The owner then ran it once to see what it did
+and halted their own system for an hour without realising — the refusals were
+logged, but nothing told them *why* trading had stopped. A destructive default
+on a command somebody might run out of curiosity is the wrong trade: in a real
+panic the fastest stop is MetaTrader's own AutoTrading button, one click, and
+``--engage`` is nine more characters.
 
 **This works with the backend down.** It needs no network, no database and no
 running server — it writes (or removes) one file whose *existence* the EA treats
@@ -41,8 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="goldai-emergency-stop",
         description=(
-            "Engage or clear the LOCAL emergency stop. Works with the backend "
-            "down — it only writes a file the EA checks for."
+            "Show, engage or clear the LOCAL emergency stop. Works with the "
+            "backend down — it only writes a file the EA checks for. With no "
+            "flags it only REPORTS; use --engage to actually stop trading."
         ),
         epilog=(
             f"The EA halts whenever {SENTINEL_FILENAME} exists in MQL5's "
@@ -56,12 +67,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
+        "--engage",
+        action="store_true",
+        help="STOP TRADING — writes the sentinel the EA halts on",
+    )
+    action.add_argument(
         "--clear",
         action="store_true",
         help=f"clear the stop; requires --confirm {CLEAR_CONFIRMATION!r}",
     )
     action.add_argument(
-        "--status", action="store_true", help="report without changing anything"
+        "--status",
+        action="store_true",
+        help="report without changing anything (this is also the default)",
     )
     parser.add_argument(
         "--reason",
@@ -80,13 +98,23 @@ def main(argv: list[str] | None = None) -> int:
     path = config.sentinel_path
     assert path is not None  # a directory was supplied, so this cannot be None
 
-    if args.status:
+    # Status is the DEFAULT action: reporting is safe, halting is not.
+    if args.status or not (args.engage or args.clear):
         if path.exists():
-            print(f"EMERGENCY STOP IS ENGAGED — {path} exists")
+            print("EMERGENCY STOP IS ENGAGED — trading is halted.")
+            print(f"  sentinel: {path}")
             print()
             print(path.read_text().rstrip())
+            print()
+            print("  To resume:")
+            print(f"    goldai-emergency-stop '{args.mt5_files}' --clear "
+                  f"--confirm '{CLEAR_CONFIRMATION}'")
             return 0
-        print(f"No emergency stop engaged — {path} does not exist")
+        print("No emergency stop engaged — trading is permitted by this gate.")
+        print(f"  sentinel would be: {path}")
+        print()
+        print("  To stop trading:")
+        print(f"    goldai-emergency-stop '{args.mt5_files}' --engage")
         return 0
 
     if args.clear:
@@ -115,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         print("The EA will resume on its next check. Verify in the Experts tab.")
         return 0
 
-    # Default action: engage.
+    # --engage: the only action that halts trading.
     if path.exists():
         print(f"Emergency stop was ALREADY engaged — {path} exists")
         return 0
@@ -137,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     print("  Open positions are still managed and protected; only NEW entries")
     print("  are blocked. Verify in MetaTrader's Experts tab.")
     print()
-    print(f"  To resume: goldai-emergency-stop {args.mt5_files} --clear "
+    print(f"  To resume: goldai-emergency-stop '{args.mt5_files}' --clear "
           f"--confirm '{CLEAR_CONFIRMATION}'")
     return 0
 

@@ -151,3 +151,30 @@ class TestScalperSourceUsesUtc:
     def test_one_signal_per_closed_bar(self) -> None:
         source = (CONFIG_MQH.parent / "ScalperV2.mqh").read_text()
         assert "m_last_bar[index]" in source
+
+
+class TestEaExplainsAnActiveStop:
+    """An engaged stop means NOTHING trades, so the EA must say so plainly.
+
+    The owner lost an hour to this: every signal was refused with
+    "emergency_stop" as one JSON line among hundreds, and nothing said where
+    the sentinel file was or how to remove it.
+    """
+
+    def _ea(self) -> str:
+        path = (
+            CONFIG_MQH.resolve().parents[3]
+            / "mql5" / "Experts" / "GoldAiTrader" / "GoldAiTrader.mq5"
+        )
+        assert path.exists(), f"missing {path}"
+        return path.read_text()
+
+    def test_startup_announces_an_active_stop_in_plain_words(self) -> None:
+        source = self._ea()
+        assert "EMERGENCY STOP IS ACTIVE" in source
+        assert "NOTHING WILL TRADE" in source
+
+    def test_startup_says_where_the_file_is_and_how_to_resume(self) -> None:
+        source = self._ea()
+        assert "TO RESUME" in source
+        assert "Open Data Folder" in source

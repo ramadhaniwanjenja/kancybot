@@ -286,9 +286,29 @@ int OnInit()
    g_kill.Init(g_cfg.kill_switch_file, InpKillSwitchCheckMs, GetPointer(g_journal),
                g_cfg.alert_on_emergency_stop);
    if(g_kill.IsEngaged())
+     {
       g_journal.Warn("starting_with_emergency_stop_engaged",
          StringFormat("\"reason\":\"%s\",\"detail\":\"%s\"",
                       KillReasonName(g_kill.Reason()), JournalEscape(g_kill.Detail())));
+
+      // Say it in plain words in the Experts tab, not only as JSON.
+      //
+      // An engaged stop means NOTHING will trade, and the only previous clue
+      // was one JSON line among hundreds. The owner lost an hour to exactly
+      // this: every signal was refused with "emergency_stop" and nothing said
+      // where the sentinel was or how to remove it.
+      Print("");
+      Print("  ####################################################################");
+      Print("  ##  EMERGENCY STOP IS ACTIVE - NOTHING WILL TRADE                 ##");
+      Print("  ####################################################################");
+      Print("  reason : ", KillReasonName(g_kill.Reason()));
+      Print("  detail : ", g_kill.Detail());
+      Print("  file   : MQL5\\Files\\", g_cfg.kill_switch_file);
+      Print("");
+      Print("  TO RESUME: delete that file, then remove and re-attach this EA.");
+      Print("  (File > Open Data Folder > MQL5 > Files)");
+      Print("");
+     }
 
    //--- Wire the modules
    g_executor.Init(g_cfg, GetPointer(g_journal));

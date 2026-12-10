@@ -679,6 +679,43 @@ stop, is managed, closes with a recorded reason — not the strategy.
 
 ---
 
+## ADR-020 · 2026-12-10 · Accepted (found in use)
+
+**Title:** The emergency-stop CLI reports by default; the EA announces an active stop in plain words.
+
+**Context:** The owner ran `goldai-emergency-stop <dir>` once to try it. The bare command **engaged**
+the stop, which then halted the EA for an hour. Every signal was refused with verdict
+`emergency_stop`, correctly, but the only trace was one JSON line among hundreds — nothing said where
+the sentinel file was or how to remove it.
+
+**Decisions:**
+
+1. **The bare CLI command now only REPORTS.** Engaging requires `--engage`. The original reasoning
+   was that the shortest command should work in a panic; that is the wrong trade for a command
+   somebody might run out of curiosity. In a genuine emergency the fastest stop is MetaTrader's own
+   AutoTrading button — one click, already in front of the operator — and `--engage` is nine more
+   characters. The status output now names the command that engages, so exploring teaches the right
+   flag without consequence.
+
+2. **The EA announces an active stop at startup, in plain words**, not only as JSON:
+   `## EMERGENCY STOP IS ACTIVE - NOTHING WILL TRADE ##`, with the sentinel path and how to undo it.
+   A protection that silently refuses everything is indistinguishable from a broken system.
+
+3. **The guides gained a Step 0**: check for an active stop before anything else. And
+   `running-the-app.md` no longer says "press it now to see what it does" without saying "clear it
+   straight after" — that instruction is how this started.
+
+**Also clarified in the guide**, from the same session's log: `MockSignal` is a Phase 2 *script* that
+fires one fake signal, not the scalper, and the EA must be on an **M1** chart (the owner's earlier
+run was M15, where the scalper reads bars that are not there).
+
+**The underlying lesson.** Every one of these failures was a *reporting* failure rather than a logic
+failure. The risk gate refused correctly, the sentinel worked correctly, the audit row was written
+correctly — and the operator still could not tell what was happening. A safety control that cannot
+explain itself costs an hour the first time and trust the second.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:

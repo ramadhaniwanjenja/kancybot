@@ -3,7 +3,7 @@
 **You do not need Python. You do not need the backend. You do not need the
 dashboard.** The scalper now runs inside the EA.
 
-**6 steps. About 10 minutes.**
+**7 steps. About 10 minutes.**
 
 ---
 
@@ -19,6 +19,33 @@ It is **not** expected to make money. If it does over a few days, that is luck,
 not evidence. The EA refuses to start on a live account.
 
 ---
+
+## Step 0 — make sure no emergency stop is active ⚠
+
+**Do this first.** If the stop is on, the EA refuses every single trade and the
+only clue is one line of JSON among hundreds. This cost an hour the first time.
+
+```bash
+cd ~/projects/KancyGold
+.venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files"
+```
+
+That command **only reports** — it changes nothing. You want:
+
+```
+No emergency stop engaged — trading is permitted by this gate.
+```
+
+If instead it says **ENGAGED**, clear it:
+
+```bash
+.venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files" \
+  --clear --confirm 'RESUME TRADING'
+```
+
+> The EA now also shouts about this at startup, in the Experts tab:
+> `## EMERGENCY STOP IS ACTIVE - NOTHING WILL TRADE ##`, with the file path and
+> how to undo it. You should not have to go looking again.
 
 ## Step 1 — copy the files into MetaTrader
 
@@ -49,7 +76,18 @@ click it. Nothing trades while it is red, and that catches everyone.
 
 ## Step 4 — attach the EA to a chart
 
-1. Open an **XAUUSDm** chart, **M1** timeframe
+> ⚠ **`GoldAiTrader` is the EA. `MockSignal` is not.**
+>
+> `MockSignal` is a Phase 2 *script* that fires one fake signal to test the
+> risk gate. It does not run the scalper and it finishes immediately. If your
+> log shows `MockSignal (XAUUSDm,M1)` lines, you ran the wrong thing — you want
+> `GoldAiTrader (XAUUSDm,M1)`.
+>
+> Scripts live under **Navigator → Scripts**; the EA is under
+> **Navigator → Expert Advisors**.
+
+1. Open an **XAUUSDm** chart, **M1** timeframe — **not M15**. The scalper reads
+   M1 bars, so on another timeframe you will see the EA start and then nothing
 2. Drag **GoldAiTrader** from the Navigator onto the chart
 3. In the dialog, the **Common** tab: tick **Allow Algo Trading**
 4. Go to the **Inputs** tab
@@ -124,9 +162,11 @@ Any of these, strongest first:
 4. **Emergency stop** — the dashboard button, or:
    ```bash
    cd ~/projects/KancyGold
-   .venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files"
+   .venv/bin/goldai-emergency-stop "/home/kancy/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files" --engage
    ```
-   (note the `cd` first — that is what was missing last time)
+   Note **`--engage`**. Without it the command only reports, which is
+   deliberate — the first version engaged by default and halted the system
+   when it was only being tried out.
 
 Open positions keep their stop-loss in all four cases. The stop is on the
 broker's server, not in the EA.
@@ -145,6 +185,7 @@ broker's server, not in the EA.
 
 ## If you only remember one thing
 
-**AutoTrading green + `InpScalpingEnabled = true` + both session hours `0`.**
+**No emergency stop + AutoTrading green + `GoldAiTrader` on an M1 chart +
+`InpScalpingEnabled = true` + both session hours `0`.**
 
 That is it.
