@@ -1,6 +1,6 @@
 # Phased Development Roadmap
 
-Version 0.4 · 2026-12-10 · **Phase 1 complete — Phase 2 built, awaiting verification**
+Version 0.5 · 2026-12-10 · **Phases 1-2 complete — Phase 3 complete with a NEGATIVE result**
 
 Ordering follows your brief §10 and the SRS §11, reconciled. Where they differ, the SRS's own closing
 principle governs: *"Build a reliable, testable trading system first. Add AI learning only after the
@@ -100,7 +100,7 @@ arithmetic derived from those numbers* for your sign-off. Data quality report pa
 
 ---
 
-## Phase 2 — MQL5 execution engine & hard risk controls  ◀ WE ARE HERE
+## Phase 2 — MQL5 execution engine & hard risk controls  ✅ COMPLETE
 
 **Goal:** the part that owns the money, built and proven first, with no strategy in it at all.
 
@@ -120,7 +120,7 @@ arithmetic derived from those numbers* for your sign-off. Data quality report pa
 | `GoldAiTrader.mq5` — thin EA; risk runs before any network call | ✅ Done |
 | `RiskGateSelfTest.mq5` — ~71 in-terminal checks incl. RFC 4231 HMAC vector | ✅ Done |
 | `MockSignal.mq5` — manual injector, dry run by default | ✅ Done |
-| **Owner runs the three test scripts** | ⏳ **Needs you** — `docs/operations/testing-phase-2.md` |
+| **Owner runs the three test scripts** | ✅ Done — self-test 89/89, demo order filled with a stop attached |
 | Failure-injection suite (`05-RISKS-AND-TESTING.md` §3, 15 cases) | ⏳ After the scripts verify |
 
 **Exit gate:** every SRS §10 *execution test* and *risk test* passes on demo, including the
@@ -138,7 +138,7 @@ exists yet and that is deliberate.**
 
 ---
 
-## Phase 3 — Momentum scalping engine (M1)
+## Phase 3 — Momentum scalping engine (M1)  ✅ COMPLETE (negative result)
 
 **Goal:** the first real strategy, specified before coded, and measured honestly.
 
@@ -149,9 +149,16 @@ exists yet and that is deliberate.**
   slippage, and the broker's stops level.
 - Walk-forward / out-of-sample split with the `available_at` leakage guard.
 
-**Exit gate:** honest backtest + out-of-sample report. **If the edge is not there, I will say so
-plainly** — SRS §3.2 explicitly frames these indicators as candidates to be validated, not assumed.
-A negative result here is a successful phase outcome, not a failure to hide.
+**Exit gate: ✅ MET, with a NEGATIVE result.** See
+[`11-BACKTEST-REPORT.md`](11-BACKTEST-REPORT.md).
+
+These rules lose money net on every symbol in both splits — six runs, six losses,
+profit factors 0.72-0.93. The cause is measured: trading costs exceed the gross edge by
+1.1x to 8.3x. Two symbols were *gross positive* and still lost after costs.
+
+The gate is met because the strategy was measured properly and reported without dressing,
+not because it succeeded. **SRS §10's condition for live deployment is not met and this
+strategy must not be deployed.**
 
 ---
 

@@ -4,17 +4,19 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: PHASE 2 — execution engine & risk controls, awaiting verification.**
+> **Project status: PHASE 3 complete — momentum measured, result NEGATIVE.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
 >
-> Phase 2 is **built**: the full MQL5 execution engine and risk gate, with the risk model
-> authored and tested in Python first (**292 tests**) and a mechanical parity test that
-> fails if the MQL5 and Python implementations ever drift apart.
+> Phase 2 is **verified**: the MQL5 risk core self-test passed 89/89 in the terminal,
+> and a demo order filled with a server-side stop attached.
 >
-> **Next: run the three Phase 2 test scripts** —
-> [`docs/operations/testing-phase-2.md`](docs/operations/testing-phase-2.md).
+> Phase 3 is **complete with a negative result**: the momentum rules lose money net on
+> every symbol in both in-sample and out-of-sample periods, because measured trading
+> costs exceed the gross edge by 1.1x to 8.3x. Full accounting in
+> [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md).
+> **This strategy must not be deployed.** 370 tests passing.
 >
 > Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates
 > Phase 5 only.
@@ -98,7 +100,9 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/07-RISK-POLICY.md`](docs/07-RISK-POLICY.md) | Risk policy, position sizing, and the small-account arithmetic |
 | [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) | **The four instruments**, per-symbol feasibility, portfolio risk, the oil news gap |
 | [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) | **MEASURED broker specifications** — real contract specs, spreads, swap, margin, sessions. Supersedes all estimates. |
-| [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md) | **MEASURED volatility, spread, correlation** from 617k bars, and the derived risk thresholds awaiting sign-off |
+| [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md) | **MEASURED volatility, spread, correlation** from 617k bars, and the derived risk thresholds |
+| [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md) | **Momentum backtest — NEGATIVE result.** Why cost beats the edge, and what to do about it |
+| [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
 | [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools and testing each phase |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
