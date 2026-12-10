@@ -45,6 +45,7 @@ dev = [
 
 [project.scripts]
 goldai-ingest-specs = "goldai.cli.ingest_specs:main"
+goldai-ingest-history = "goldai.cli.ingest_history:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

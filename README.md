@@ -6,11 +6,14 @@ control surface for **Linux and Windows**.
 
 > **Project status: PHASE 1 — broker ground truth & skeleton.**
 >
-> Phase 0 (research, architecture, decisions) is complete. Phase 1 is well advanced: project
-> skeleton, broker spec-dump and history-export tools, risk-sizing core, candle loader with
-> data-quality validation, and **real measured broker specifications** from the Exness demo
-> (see [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md)). 117 tests passing.
-> Awaiting a `HistoryExport` run to measure ATR and spread distribution.
+> Phase 0 (research, architecture, decisions) is complete. Phase 1 measurement is **done**:
+> real broker specifications and **617,725 bars** of history ingested and validated, with
+> volatility, spread, carry and correlation measured and the risk thresholds derived.
+> See [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) and
+> [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md). 140 tests passing.
+>
+> **Awaiting your sign-off on the derived thresholds** (`10-DATA-REPORT.md` §5.4), then Phase 2:
+> the MQL5 execution engine and `RiskGate`.
 >
 > Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates
 > Phase 5 only.
@@ -94,6 +97,7 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/07-RISK-POLICY.md`](docs/07-RISK-POLICY.md) | Risk policy, position sizing, and the small-account arithmetic |
 | [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) | **The four instruments**, per-symbol feasibility, portfolio risk, the oil news gap |
 | [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) | **MEASURED broker specifications** — real contract specs, spreads, swap, margin, sessions. Supersedes all estimates. |
+| [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md) | **MEASURED volatility, spread, correlation** from 617k bars, and the derived risk thresholds awaiting sign-off |
 | [`docs/operations/`](docs/operations/) | Step-by-step guides for running the MT5 tools |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
@@ -135,6 +139,16 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
    per 0.01 lot — **6.3 % of a $10 risk budget, every night**, and 19 % over three nights. ICC holds
    positions for days by design, so carry has to be in any evaluation of it. Now modelled and
    charged. Oil's carry falls on the *short* side; gold rolls triple on Wednesday, the others Friday.
+
+7. **Oil cannot be scalped on M1.** Measured from 100k bars: the spread is **29 % of a median
+   one-minute range**, so a round trip costs 59 % of an average bar. Nasdaq is the best M1 candidate
+   (8.5 %); gold and bitcoin are marginal (~13 %). Oil stays enabled for H1/H4 analysis, where it is
+   also a genuine portfolio diversifier — it is *negatively* correlated with gold and nasdaq while
+   bitcoin and nasdaq correlate at **0.51**. Details in `10-DATA-REPORT.md` §4 and §6.
+
+8. **ICC analysis-only is now confirmed by measurement, not estimate.** Gold's real H1 ICC stop is
+   **$38.34**, which at the 0.01-lot minimum risks 38 % of a $100 account. My earlier $20–40 estimate
+   was close. Nasdaq and bitcoin ICC would be fundable at ~$105–110; gold needs **$383**.
 
 ---
 

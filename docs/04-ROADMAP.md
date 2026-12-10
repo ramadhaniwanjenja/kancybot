@@ -64,10 +64,12 @@ approval remains outstanding but gates Phase 5 alone — Phases 1–4 and 6–7 
 | **Run `SpecDump.mq5` on the real Exness demo** | ✅ Done 2026-12-09 — `09-BROKER-SPEC-REPORT.md` |
 | History export tool + candle loader + data-quality validation | ✅ Done — `HistoryExport.mq5`, `goldai/core/candles.py` |
 | Overnight carry (swap) modelling | ✅ Done — significant finding, see report §5 |
-| **Run `HistoryExport.mq5`** | ⏳ **Needs you** — `docs/operations/running-historyexport.md` |
-| Measure spread distribution by session/weekday, per symbol | ⏳ After the history export |
-| Measure M1/H1 ATR per symbol → ATR-relative thresholds | ⏳ After the history export |
-| Historical data download for all four symbols, `available_at` populated, gap/DST validation | ⏳ Next |
+| **Run `HistoryExport.mq5`** | ✅ Done 2026-12-10 — 617,725 bars, all 24 series pass |
+| Measure spread distribution per symbol | ✅ Done — flat on demo, so enforced live instead (`10-DATA-REPORT.md` §4) |
+| Measure volatility per symbol → ATR-relative thresholds | ✅ Done — `10-DATA-REPORT.md` §3, §5 |
+| Correlation between symbols → portfolio cap | ✅ Done — 25 %, correlation-adjusted |
+| **Your sign-off on the derived thresholds (`10-DATA-REPORT.md` §5.4)** | ⏳ **Needs you** |
+| Historical data for all four symbols, `available_at` populated, gap/DST validation | ✅ Done |
 | DB migrations for `symbol_specs`, `candles`, `signals` | ⏳ Next |
 
 ### What I need from you to finish Phase 1
