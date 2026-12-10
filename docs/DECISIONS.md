@@ -432,6 +432,68 @@ up as "the filter does not help". The publish rule is now model-specific.
 
 ---
 
+## ADR-016 · 2026-12-10 · Accepted (measurement) · **awaiting owner decision on risk sizing**
+
+**Title:** Scalper v2 measured; no configuration deployable, and 10 % risk conflicts with the 35 %
+drawdown halt.
+
+**Context:** v1 was frozen and losing. The redesign in
+[`12-MODULE-ARCHITECTURE.md`](12-MODULE-ARCHITECTURE.md) was specified in
+[`specs/scalper-v2-spec.md`](specs/scalper-v2-spec.md), built, and measured across 12 configurations
+(3 signal models x 4 exit modes), both splits, against the frozen baseline.
+
+**Decision:**
+
+1. **The scalping module is not deployed in any configuration** — not to demo for evaluation, not
+   live. No cell passes spec §9.1's four acceptance criteria.
+2. **The S/R confirmation filter and the session filter are kept.** S2 beat S0 in every
+   out-of-sample cell (+3.33 to +4.19 expectancy), consistent with ADR-015's independent measurement.
+3. **The basket engine is kept** — correct multi-position machinery with the minimum-hold asymmetry
+   enforced and tested. The ICC module needs position management too.
+4. **Exit mode C (blue/red) is rejected.** Worst three cells in-sample (−5.53 to −7.49).
+
+**⚠️ The finding that matters more than the matrix.** At 10 % risk per trade, five consecutive losses
+is a **41 %** drawdown, so the 35 % halt fires on arithmetic alone, independent of strategy. It
+tripped on **all three symbols in all twelve configurations**, truncating every run to 15-77 trades.
+
+Measured across risk settings (same data, same strategy):
+
+| Risk | Out-of-sample trades | Expectancy | Win % | Symbols halted |
+|---|---|---|---|---|
+| 10 % | 28 | +0.53 in-sample / **−3.82** out | 48.3 % / 25.0 % | **3/3** |
+| 5 % | 125 | −0.82 | 37.6 % | 3/3 |
+| 2 % | 128 | −0.45 | 32.8 % | 1/3 |
+| 1 % | 51 | **−0.21** | 35.3 % | **0/3** |
+
+Three consequences:
+
+- **The 10 % setting was hiding a consistent loss behind noise**, in the flattering direction. At
+  1-2 % risk both splits agree on negative expectancy; at 10 % the sign flips between them.
+- **The drawdown halt biases backtest win rates upward** — 48.3 % at 10 % risk versus 30.2 % at 1 %.
+  Position size does not change win probability; the halt ends the run mid-losing-streak so the
+  completing losses are never recorded. This is survivorship bias created by a safety feature, and it
+  applies to every report in this project that uses a halt.
+- **ADR-010's 10 % and spec §6's 35 % are mutually incompatible.** This needs your decision; options
+  in [`15-SCALPER-V2-REPORT.md`](15-SCALPER-V2-REPORT.md) §5.1, recommendation **1-2 % per trade**.
+
+10 % per trade was your explicit instruction, so it has not been changed unilaterally. Lowering it
+does not make the strategy profitable — it makes the measurement trustworthy, and the trustworthy
+answer is that it loses money.
+
+**A prediction I got half wrong, recorded as such:** spec §7.1 predicted mode C would show a *high*
+win rate with negative expectancy. The expectancy half was right and strong; the win-rate half was
+backwards — mode C produced the *lowest* win rates measured (10.5 %, 16.7 %, 0.0 %). Its 3-of-5 blue
+gate rarely triggers because concurrency stays low, so it degrades into "hold until stop or maximum
+hold" rather than into flower-cutting.
+
+**Consequences:**
+
+- Phase 3's module remains non-functional; the scalping section of the app has no deployable engine.
+- `simultaneous BUY/SELL` (spec §8) is **deferred untested**, stated rather than left as a silent gap.
+- Nothing changes in the live EA, and nothing leaves demo without explicit approval.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:
@@ -440,3 +502,6 @@ up as "the filter does not help". The publish rule is now model-specific.
 - **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
   Phase 1 spec dump answers the factual half of all of them.
 - ~~**S/R scoring replacement**~~ — ✅ resolved: owner chose option A (ADR-015).
+- **Risk per trade versus the drawdown halt** — [`15-SCALPER-V2-REPORT.md`](15-SCALPER-V2-REPORT.md)
+  §5.1. ADR-010's 10 % and the 35 % halt cannot coexist; recommendation is 1-2 %. Blocks any
+  meaningful scalper measurement, and affects ICC sizing too.

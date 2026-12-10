@@ -4,7 +4,7 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: PHASE 4 CLOSED — scoring falsified, then replaced and validated.**
+> **Project status: SCALPER v2 MEASURED — not deployable; a risk-setting conflict found.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
@@ -30,11 +30,23 @@ control surface for **Linux and Windows**.
 > instruments ([`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md)).
 > A zone's score is now literally "how often zones like this held". **616 tests passing.**
 >
-> Honest limits: the edge is small, the momentum strategy still loses money with the
-> new filter applied, and nothing has left demo.
+> The scalping engine was then redesigned per your three-module clarification and
+> measured across **12 configurations** (3 signal models × 4 exit modes, both splits).
+> **None is deployable** — and the more important finding is structural: at the approved
+> **10 % risk per trade, five consecutive losses is a 41 % drawdown**, so the 35 %
+> safety halt fires on arithmetic alone and truncated every single run to 15–77 trades.
+> At 1–2 % risk the measurement becomes trustworthy and says the strategy loses money
+> consistently — the 10 % setting was hiding that behind noise.
+> Full accounting in [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md).
+> **711 tests passing.**
 >
-> Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md),
-> which gates Phase 5.
+> Honest limits: no trading strategy in this project has positive measured expectancy,
+> and nothing has left demo.
+>
+> Outstanding:
+> - **Risk per trade vs the drawdown halt** — [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md)
+>   §5.1. The two approved settings cannot coexist; recommendation is 1–2 %.
+> - Approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates Phase 5.
 
 ## Platforms
 
@@ -120,6 +132,8 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/12-MODULE-ARCHITECTURE.md`](docs/12-MODULE-ARCHITECTURE.md) | **The three independent modules** — scalping, ICC swing, news — and their isolation |
 | [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md) | **S/R scoring — NEGATIVE result.** The score predicts reactions backwards, and the freshness effect that does work |
 | [`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md) | **The replacement, validated.** A score that is a measured hold probability — calibration, out-of-sample test, and what it is still not |
+| [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md) | **Scalper v2 — NEGATIVE result**, and the 10 %-risk/35 %-halt conflict that made the measurement untrustworthy |
+| [`docs/specs/scalper-v2-spec.md`](docs/specs/scalper-v2-spec.md) | Scalper v2 specification, written before the code — the cost arithmetic, the four exit modes, the acceptance criteria |
 | [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
 | [`docs/specs/support-resistance-spec.md`](docs/specs/support-resistance-spec.md) | S/R technical specification, written before the code — with its falsifiable claim, and the outcome |
 | [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools, testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
@@ -190,7 +204,15 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
     contributes exactly zero within a timeframe) and therefore why re-weighting cannot rescue it.
     A single opaque score would have produced "it does not work" with no explanation.
 
-11. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
+11. **A safety feature was biasing the backtest in its own favour.** With 10 % risk per trade,
+    five consecutive losses is a **41 %** drawdown, so the 35 % halt fires on arithmetic alone — it
+    tripped in all 12 scalper configurations on all 3 symbols. Worse, it ends runs *mid-losing-streak*,
+    so the completing losses are never recorded: measured win rate reads **48.3 %** at 10 % risk and
+    **30.2 %** at 1 %, for a strategy whose win probability does not depend on size at all.
+    → Survivorship bias created by a protection. Documented so no future report quotes a
+    halt-truncated win rate as real. The two approved settings need reconciling (`15-SCALPER-V2-REPORT.md` §5.1).
+
+12. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
     confounder.** `13-SR-REPORT.md` §3 reported that higher timeframes react more often (M5 52.2 %
     → H4 54.7 %). Within each touch-count bucket that ordering **vanishes and mildly reverses**:
     H4 only looked better because 23.5 % of its approaches were to fresh zones versus M5's 7.7 %.

@@ -203,6 +203,28 @@ on any timeframe, not timeframe rank. Carried forward: fresh levels hold ~69 %, 
 
 ---
 
+## Phase 3b — Scalper v2 redesign ✅ **COMPLETE** (negative result)
+
+Per your project clarification, superseding Phase 3's v1 engine.
+
+- ✅ `docs/specs/scalper-v2-spec.md` — written before code
+- ✅ `strategies/scalper_v2.py` — session gate, cost-anchored targets, 3 entry models (55 tests)
+- ✅ `backtest/basket_engine.py` — 5 positions, 4 exit modes, 60 s minimum hold with the loss-limiting
+  asymmetry, 60 min maximum hold, 35 % drawdown halt (40 tests)
+- ✅ `make scalper-matrix` — the full 12-cell measurement
+- ✅ [`15-SCALPER-V2-REPORT.md`](15-SCALPER-V2-REPORT.md)
+
+**Exit gate: FAILED on expectancy, as the spec predicted it would.** No configuration meets §9.1.
+**Do not deploy the scalping module in any configuration.**
+
+The more consequential finding is structural: **10 % risk per trade and the 35 % drawdown halt are
+mutually incompatible** — five consecutive losses is a 41 % drawdown, so the halt truncated every
+run. Decision required (ADR-016, report §5.1).
+
+Kept: the S/R confirmation filter, the session filter, and the basket engine (which ICC will reuse).
+
+---
+
 ## Phase 5 — ICC analyzer (analysis-only)  🔒 GATED
 
 **Cannot start until `02-ICC-RESEARCH-SPEC.md` is approved** (your brief §4: *"Do not implement the

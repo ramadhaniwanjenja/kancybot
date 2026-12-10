@@ -17,7 +17,7 @@ TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 .DEFAULT_GOAL := help
 .PHONY: help setup test test-unit test-property lint types check ingest-specs \
         ingest-history real-report demo-report test-baseline sr-report \
-        sr-calibrate clean
+        sr-calibrate scalper-matrix clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -99,6 +99,14 @@ sr-report:  ## Validate whether S/R zone scores predict reactions (docs/14-SR-FR
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-sr-report "$(abspath $(HIST))" \
 		--timeframes $(TF) --include-unpublished --model $(MODEL) \
 		$(if $(DUMP),--dump "$(abspath $(DUMP))",)
+
+# Usage:  make scalper-matrix HIST=path/to/goldai_history SPECS=goldai_specs.json
+scalper-matrix:  ## Measure scalper v2: signal models x exit modes vs the frozen v1
+	@test -n "$(HIST)" -a -n "$(SPECS)" || { \
+		echo "usage: make scalper-matrix HIST=path/to/goldai_history SPECS=goldai_specs.json"; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-scalper-matrix "$(abspath $(HIST))" \
+		--specs "$(abspath $(SPECS))" $(if $(MAXBARS),--max-bars $(MAXBARS),)
 
 # Usage:  make sr-calibrate HIST=path/to/goldai_history [SPLIT=0.3]
 SPLIT ?= 0.3
