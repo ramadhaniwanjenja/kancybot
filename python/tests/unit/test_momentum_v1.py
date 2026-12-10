@@ -1,4 +1,9 @@
-"""Momentum strategy tests.
+"""Momentum v1 strategy tests — FROZEN BASELINE.
+
+v1 loses money (``docs/11-BACKTEST-REPORT.md``). These tests are kept so the
+baseline stays reproducible: they guarantee v1 still behaves exactly as it did
+when those numbers were produced, which is what makes the v1-vs-v2 comparison
+meaningful.
 
 Two of these matter far more than the rest:
 
@@ -15,7 +20,7 @@ from __future__ import annotations
 import pytest
 
 from goldai.core.indicators import Candlestick
-from goldai.strategies.momentum import (
+from goldai.strategies.momentum_v1 import (
     STRATEGY_NAME,
     MomentumParams,
     Predicate,

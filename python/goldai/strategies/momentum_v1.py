@@ -1,4 +1,21 @@
-"""M1 momentum scalping.
+"""M1 momentum scalping — **VERSION 1, FROZEN BASELINE**.
+
+⚠️ **This strategy LOSES MONEY and must not be deployed.** It is retained
+deliberately, at the owner's instruction, as the baseline every redesign is
+measured against. A v2 that cannot beat a known-losing baseline on identical
+data is not an improvement, and keeping v1 runnable makes that comparison
+impossible to skip.
+
+Measured result (``docs/11-BACKTEST-REPORT.md``): six runs across three symbols
+and both in-sample and out-of-sample periods, six net losses, profit factors
+0.72-0.93. Cause: trading costs exceed the gross edge by 1.1x to 8.3x. Two
+symbols were gross-POSITIVE and still lost after costs.
+
+**Do not modify this file.** Fix nothing, tune nothing. Its value is that it
+reproduces exactly the numbers in the report. The redesign lives in
+``scalper_v2.py``; the reasoning is in ``docs/12-MODULE-ARCHITECTURE.md`` §6.
+
+---
 
 Implements ``docs/specs/momentum-spec.md`` §3 exactly. Each of the six BUY
 predicates (B1-B6) and six SELL predicates (S1-S6) is evaluated separately and
@@ -38,7 +55,7 @@ __all__ = [
     "evaluate_series",
 ]
 
-STRATEGY_NAME = "momentum_m1"
+STRATEGY_NAME = "momentum_m1"  # v1; v2 registers separately
 """Must match ``RiskConfig.executable_strategies``. The gate is an allow-list."""
 
 

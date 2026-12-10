@@ -29,7 +29,7 @@ from goldai.backtest.engine import (
 from goldai.core.candles import Candle
 from goldai.core.risk import RiskConfig
 from goldai.core.symbols import AssetClass, SymbolSpec
-from goldai.strategies.momentum import MomentumParams, Side
+from goldai.strategies.momentum_v1 import MomentumParams, Side
 
 START = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
 

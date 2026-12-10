@@ -35,7 +35,7 @@ from goldai.core.indicators import Candlestick
 from goldai.core.risk import RiskConfig
 from goldai.core.sizing import size_position
 from goldai.core.symbols import SymbolSpec
-from goldai.strategies.momentum import MomentumParams, Side, evaluate_series
+from goldai.strategies.momentum_v1 import MomentumParams, Side, evaluate_series
 
 __all__ = [
     "BacktestResult",

@@ -16,7 +16,7 @@ TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test test-unit test-property lint types check ingest-specs \
-        ingest-history real-report demo-report clean
+        ingest-history real-report demo-report test-baseline clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -32,6 +32,14 @@ setup:  ## Create the venv and install the package with dev extras
 
 test:  ## Run the full test suite
 	cd $(PKG) && $(TESTENV) ../$(BIN)/python -m pytest tests -q -p hypothesis
+
+# The v1 baseline check needs the exported history, which is not committed.
+# Usage:  make test-baseline HIST=path/to/goldai_history
+test-baseline:  ## Verify the frozen v1 baseline still reproduces the published report
+	@test -n "$(HIST)" || { \
+		echo "usage: make test-baseline HIST=path/to/goldai_history"; exit 1; }
+	cd $(PKG) && GOLDAI_HISTORY_DIR="$(abspath $(HIST))" $(TESTENV) \
+		../$(BIN)/python -m pytest tests/integration/test_v1_baseline_frozen.py -v -p hypothesis
 
 test-unit:  ## Run unit tests only
 	cd $(PKG) && $(TESTENV) ../$(BIN)/python -m pytest tests/unit -q -p hypothesis
