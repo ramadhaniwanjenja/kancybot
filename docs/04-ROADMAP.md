@@ -248,7 +248,25 @@ agreed threshold; divergences explained.
 
 ---
 
-## Phase 6 — Economic news engine
+## Phase 6 — Economic news engine ⏳ **2 of 3 gate clauses met**
+
+- ✅ `docs/specs/news-engine-spec.md` written first
+- ✅ `core/calendar.py` — events, revisions, as-of queries, `LONG_MIN` handling
+- ✅ `analysis/news_blackout.py` — NW-6…NW-10, entries-only asymmetry, stale-vs-absent
+- ✅ `analysis/news_scenarios.py` — NW-2…NW-4 directions; **probabilities refused** per NW-5/C-10
+- ✅ `mql5/Scripts/GoldAiTrader/CalendarExport.mq5` + beginner guide
+- ✅ [`16-NEWS-ENGINE-REPORT.md`](16-NEWS-ENGINE-REPORT.md) — 102 tests
+- ⏳ **Needs you: run CalendarExport (5 min)** —
+  [`operations/running-calendarexport.md`](operations/running-calendarexport.md)
+
+**Gate status:** blackout verified against *synthetic* event times (real ones need
+the export); calibration **honestly reported as uncalibrated**, which is the gate's own
+permitted branch; news engine proven independent of the trading modules.
+
+The blackout ships **switched off** — correct and tested, but never run against a real
+calendar, and an unverified gate must not block your trades.
+
+### Original scope, for reference
 
 - `docs/specs/news-engine-spec.md` first.
 - Calendar ingestion for CPI/PPI/NFP/FOMC with `available_at` and revision history (Q8 source).

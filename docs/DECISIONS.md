@@ -494,6 +494,63 @@ hold" rather than into flower-cutting.
 
 ---
 
+## ADR-017 · 2026-12-10 · Accepted
+
+**Title:** The news engine emits scenario directions with **no probabilities**, and the blackout
+ships switched off.
+
+**Context:** NW-5 requires probabilities "calibrated against historical data where possible; never
+presented as guaranteed". Conflict **C-10** resolved in advance what to do when calibration is
+impossible. There is no forecast-vs-actual history in this project, so it is impossible today.
+
+**Decision:**
+
+1. **Scenario probabilities are `None`**, with `calibration_status = UNCALIBRATED` and a
+   `display_warning` any UI must show. The refusal is **structural**: the only way to populate a
+   probability is a `SurpriseCalibration`, and `calibrate_from_history` returns `None` — not a
+   caveated object — below 30 matched releases. A caveat is easy to drop on the way to a UI; a
+   missing object cannot be rendered.
+2. **Directions ARE emitted**, as documented economic relationships with a confidence in the *sign*
+   only and no magnitude. "CPI above forecast is bearish for gold" is a different kind of claim from
+   "68 % chance".
+3. **The blackout ships with `enabled = False`.** It is correct and covered by 70 tests, but has
+   never run against a real exported calendar. An unverified gate must not block the owner's trades.
+4. **Blackouts block entries and never block exits** (NW-7). `may_open` and `may_close` are separate
+   functions; `may_close` returns True unconditionally, including when the calendar is stale.
+5. **Stale data blocks, absent data does not.** A stale calendar has no upcoming events in it, so it
+   *looks clear* — the dangerous case. An absent calendar means the module is off, which must not
+   silently halt trading.
+
+**Why this order.** This project already ran the experiment the other way: the S/R score invented
+five weighted components and validated later, and was falsified (ADR-014). Its replacement works
+because the score *is* a measured rate (ADR-015). News probabilities get that treatment from the
+start instead of after being caught.
+
+**Bugs this avoided, named because each fails silently:**
+
+- **`LONG_MIN`.** MT5's unset-value sentinel, scaled by 1e6, becomes −9,223,372,036,854.775 — which
+  passes any range check and corrupts every surprise calculation. Handled in the exporter (writes
+  JSON `null`) and the loader (maps to `None`). The exporter writes the **raw** scaled integer so
+  scaling lives in one place.
+- **Revisions.** A CPI print revised three weeks later must be invisible on release day, and the
+  revised row looks like a better version of the same fact. Every query is an as-of query.
+- **Abbreviations inside other words.** Found while testing: `"Shi`*`ppi`*`ng Index"` contains
+  "ppi" and would have become a PPI blackout — a gate blocking trades for a reason nobody could find
+  in the logs. Fixed with word boundaries in both the Python classifier and the MQL5 exporter.
+- **MT5's dotted timestamps.** `TimeToString` emits `2026.01.13 13:30:00`, which is not ISO-8601;
+  `fromisoformat` cannot read it, so an ISO-only loader would have rejected every real export.
+
+**Consequences:**
+
+- Phase 6's exit gate is met on 2 of 3 clauses. The third needs ~5 minutes of owner time running
+  `CalendarExport.mq5`.
+- Once that file exists: verify windows against real release times, measure whether ~36 CPI prints
+  can calibrate anything, and enable the blackout.
+- BLS/FRED ingestion (ADR-009) is deferred — it is a cross-check on MT5's calendar and pointless
+  before there is one.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:
@@ -502,6 +559,8 @@ hold" rather than into flower-cutting.
 - **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
   Phase 1 spec dump answers the factual half of all of them.
 - ~~**S/R scoring replacement**~~ — ✅ resolved: owner chose option A (ADR-015).
+- **Run `CalendarExport.mq5`** (~5 min) — unblocks the Phase 6 gate's third clause and lets the
+  news blackout be enabled. [`operations/running-calendarexport.md`](operations/running-calendarexport.md).
 - **Risk per trade versus the drawdown halt** — [`15-SCALPER-V2-REPORT.md`](15-SCALPER-V2-REPORT.md)
   §5.1. ADR-010's 10 % and the 35 % halt cannot coexist; recommendation is 1-2 %. Blocks any
   meaningful scalper measurement, and affects ICC sizing too.

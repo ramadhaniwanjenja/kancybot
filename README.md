@@ -4,7 +4,7 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: SCALPER v2 MEASURED — not deployable; a risk-setting conflict found.**
+> **Project status: NEWS ENGINE BUILT — three modules now exist; none is profitable yet.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
@@ -43,7 +43,19 @@ control surface for **Linux and Windows**.
 > Honest limits: no trading strategy in this project has positive measured expectancy,
 > and nothing has left demo.
 >
-> Outstanding:
+> The **news engine** (module 3) is now built: CPI/PPI/NFP/FOMC blackout enforcement,
+> an economic-calendar loader with revision-safe as-of queries, and scenario
+> generation that **deliberately emits no probabilities** — there is no
+> forecast-vs-actual history to calibrate against, and a percentage from no data
+> invites you to size a position on nothing.
+> [`docs/16-NEWS-ENGINE-REPORT.md`](docs/16-NEWS-ENGINE-REPORT.md). **813 tests passing.**
+>
+> Honest limits: no trading strategy in this project has positive measured expectancy,
+> and nothing has left demo.
+>
+> Outstanding — three things, two of them five-minute jobs for you:
+> - **Run `CalendarExport.mq5`** (~5 min) → unblocks the news blackout.
+>   [Step-by-step](docs/operations/running-calendarexport.md).
 > - **Risk per trade vs the drawdown halt** — [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md)
 >   §5.1. The two approved settings cannot coexist; recommendation is 1–2 %.
 > - Approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates Phase 5.
@@ -134,9 +146,11 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md) | **The replacement, validated.** A score that is a measured hold probability — calibration, out-of-sample test, and what it is still not |
 | [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md) | **Scalper v2 — NEGATIVE result**, and the 10 %-risk/35 %-halt conflict that made the measurement untrustworthy |
 | [`docs/specs/scalper-v2-spec.md`](docs/specs/scalper-v2-spec.md) | Scalper v2 specification, written before the code — the cost arithmetic, the four exit modes, the acceptance criteria |
+| [`docs/16-NEWS-ENGINE-REPORT.md`](docs/16-NEWS-ENGINE-REPORT.md) | **News engine** — blackout enforcement, and why the scenarios carry no percentages |
+| [`docs/specs/news-engine-spec.md`](docs/specs/news-engine-spec.md) | News engine specification — the split between what event *times* buy you and what needs years of history |
 | [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
 | [`docs/specs/support-resistance-spec.md`](docs/specs/support-resistance-spec.md) | S/R technical specification, written before the code — with its falsifiable claim, and the outcome |
-| [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools, testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
+| [`docs/operations/`](docs/operations/) | **Step-by-step guides** — the MT5 tools (incl. [CalendarExport](docs/operations/running-calendarexport.md)), testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
 | [`docs/research/transcripts/`](docs/research/transcripts/) | Provenance for the ICC research evidence base (transcripts kept local, not published) |
@@ -212,7 +226,15 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
     → Survivorship bias created by a protection. Documented so no future report quotes a
     halt-truncated win rate as real. The two approved settings need reconciling (`15-SCALPER-V2-REPORT.md` §5.1).
 
-12. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
+12. **The news engine shows no probabilities, and that is the feature.** NW-5 asks for
+    *calibrated* probabilities. There is no forecast-vs-actual history, so there is nothing to
+    calibrate — and the refusal is structural rather than a convention: the only way to populate a
+    probability is a measured calibration object, and the builder returns **nothing** below 30
+    matched releases rather than "0.58 (low confidence)". A caveat is easy to drop on the way to a
+    UI; a missing object cannot be rendered. → This is the order the S/R score got wrong (invent,
+    then validate, then get falsified) and the freshness scorer got right (measure first).
+
+13. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
     confounder.** `13-SR-REPORT.md` §3 reported that higher timeframes react more often (M5 52.2 %
     → H4 54.7 %). Within each touch-count bucket that ordering **vanishes and mildly reverses**:
     H4 only looked better because 23.5 % of its approaches were to fresh zones versus M5's 7.7 %.
