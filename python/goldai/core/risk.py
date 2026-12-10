@@ -172,8 +172,16 @@ class RiskConfig:
     (``10-DATA-REPORT.md`` §4). Oil remains enabled for H1/H4 *analysis*.
     """
 
-    executable_strategies: frozenset[str] = frozenset({"momentum_m1"})
+    executable_strategies: frozenset[str] = frozenset(
+        {"momentum_m1", "scalp_v2_local"}
+    )
     """Strategies permitted to place orders.
+
+    ``scalp_v2_local`` is the scalper computed inside the EA
+    (``mql5/Include/GoldAiTrader/ScalperV2.mqh``), so demo testing needs no
+    Python, no network and no backend. It is listed here because the MQL5
+    whitelist and this one are parity-checked: if they diverge, one side
+    silently refuses every signal and nothing explains why.
 
     ICC is absent by design (ADR-007): it is analysis-only, and its measured H1
     stop risks 38 % of a $100 account at the minimum lot. This is the second of

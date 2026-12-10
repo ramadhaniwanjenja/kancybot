@@ -119,7 +119,7 @@ input string InpAnalysisSymbols       = "XAUUSD,USOIL,BTCUSD,USTEC"; // Symbols 
 //| independent guards; the analysis service also never submits ICC  |
 //| signals to the order endpoint.                                   |
 //+------------------------------------------------------------------+
-input string InpExecutableStrategies  = "momentum_m1";  // Strategies permitted to trade
+input string InpExecutableStrategies  = "momentum_m1,scalp_v2_local";  // Strategies permitted to trade
 
 //+------------------------------------------------------------------+
 //| SIGNAL TRANSPORT  (ADR-003)                                      |
@@ -147,6 +147,46 @@ input int    InpRetryBackoffMs        = 250;          // Initial backoff; double
 //+------------------------------------------------------------------+
 input string InpKillSwitchFile        = "goldai_emergency_stop.txt";  // Local sentinel file
 input int    InpKillSwitchCheckMs     = 1000;         // How often to check for it
+input bool   InpAlertOnEmergencyStop  = false;        // Pop up an Alert box on stop (OFF)
+//--- Alert() opens a MODAL window that blocks the whole terminal UI until
+//--- dismissed - under Wine it often opens behind the main window or
+//--- off-screen, which looks like MetaTrader has frozen. Default OFF: the
+//--- stop is already recorded in the Journal, in the JSONL log and in the
+//--- sentinel file, so the Alert adds noise rather than information.
+
+//+------------------------------------------------------------------+
+//| LOCAL SCALPING ENGINE (docs/specs/scalper-v2-spec.md)            |
+//|                                                                  |
+//| Signals computed INSIDE the EA, so demo testing needs no Python, |
+//| no network and no backend. They still pass through RiskGate.      |
+//|                                                                  |
+//| ⚠ MEASURED EXPECTANCY IS NEGATIVE in all twelve configurations   |
+//|   tested (docs/15-SCALPER-V2-REPORT.md). Default OFF. Running    |
+//|   this on demo validates the PLUMBING - a trade opens, carries a |
+//|   server-side stop, is managed, closes with a recorded reason -   |
+//|   not the strategy.                                              |
+//+------------------------------------------------------------------+
+input bool   InpScalpingEnabled       = false;  // Local scalping engine ON/OFF
+input int    InpScalpSessionStartUtc  = 13;     // Session start hour, UTC (both 0 = always)
+input int    InpScalpSessionEndUtc    = 17;     // Session end hour, UTC (exclusive)
+input int    InpScalpRolloverStartUtc = 20;     // Rollover window start, UTC (excluded)
+input int    InpScalpRolloverEndUtc   = 23;     // Rollover window end, UTC
+input int    InpScalpEmaFast          = 9;      // Fast EMA
+input int    InpScalpEmaSlow          = 21;     // Slow EMA
+input int    InpScalpRsiPeriod        = 14;     // RSI period
+input int    InpScalpAtrPeriod        = 14;     // ATR period
+input int    InpScalpDonchian         = 20;     // Breakout lookback
+input double InpScalpRsiBuyMin        = 55.0;   // RSI buy band, lower
+input double InpScalpRsiBuyMax        = 78.0;   // RSI buy band, upper
+input double InpScalpRsiSellMin       = 22.0;   // RSI sell band, lower
+input double InpScalpRsiSellMax       = 45.0;   // RSI sell band, upper
+input double InpScalpMinBody          = 0.50;   // Minimum candle body ratio
+input double InpScalpAtrMinPct        = 0.02;   // ATR as % of price, floor
+input double InpScalpAtrMaxPct        = 0.30;   // ATR as % of price, ceiling
+input double InpScalpStopAtr          = 1.5;    // Stop = N x ATR
+input double InpScalpTargetAtr        = 2.0;    // Target = N x ATR
+input double InpScalpCostFloor        = 4.0;    // Target must clear N x spread
+input int    InpScalpSignalTtlSec     = 30;     // Signal validity, seconds
 
 //+------------------------------------------------------------------+
 //| LOGGING                                                          |
@@ -206,8 +246,32 @@ struct GoldAiConfig
    int      order_retries;
    int      retry_backoff_ms;
 
+   // Local scalping engine
+   bool     scalping_enabled;
+   int      scalp_session_start_utc;
+   int      scalp_session_end_utc;
+   int      scalp_rollover_start_utc;
+   int      scalp_rollover_end_utc;
+   int      scalp_ema_fast;
+   int      scalp_ema_slow;
+   int      scalp_rsi_period;
+   int      scalp_atr_period;
+   int      scalp_donchian;
+   double   scalp_rsi_buy_min;
+   double   scalp_rsi_buy_max;
+   double   scalp_rsi_sell_min;
+   double   scalp_rsi_sell_max;
+   double   scalp_min_body;
+   double   scalp_atr_min_pct;
+   double   scalp_atr_max_pct;
+   double   scalp_stop_atr;
+   double   scalp_target_atr;
+   double   scalp_cost_floor;
+   int      scalp_signal_ttl_sec;
+
    // Files
    string   kill_switch_file;
+   bool     alert_on_emergency_stop;
    string   journal_file;
    bool     verbose_logging;
 };
@@ -253,7 +317,30 @@ void ConfigLoad(GoldAiConfig &cfg)
    cfg.order_retries                  = InpOrderRetries;
    cfg.retry_backoff_ms               = InpRetryBackoffMs;
 
+   cfg.scalping_enabled               = InpScalpingEnabled;
+   cfg.scalp_session_start_utc         = InpScalpSessionStartUtc;
+   cfg.scalp_session_end_utc           = InpScalpSessionEndUtc;
+   cfg.scalp_rollover_start_utc        = InpScalpRolloverStartUtc;
+   cfg.scalp_rollover_end_utc          = InpScalpRolloverEndUtc;
+   cfg.scalp_ema_fast                  = InpScalpEmaFast;
+   cfg.scalp_ema_slow                  = InpScalpEmaSlow;
+   cfg.scalp_rsi_period                = InpScalpRsiPeriod;
+   cfg.scalp_atr_period                = InpScalpAtrPeriod;
+   cfg.scalp_donchian                  = InpScalpDonchian;
+   cfg.scalp_rsi_buy_min               = InpScalpRsiBuyMin;
+   cfg.scalp_rsi_buy_max               = InpScalpRsiBuyMax;
+   cfg.scalp_rsi_sell_min              = InpScalpRsiSellMin;
+   cfg.scalp_rsi_sell_max              = InpScalpRsiSellMax;
+   cfg.scalp_min_body                  = InpScalpMinBody;
+   cfg.scalp_atr_min_pct               = InpScalpAtrMinPct;
+   cfg.scalp_atr_max_pct               = InpScalpAtrMaxPct;
+   cfg.scalp_stop_atr                  = InpScalpStopAtr;
+   cfg.scalp_target_atr                = InpScalpTargetAtr;
+   cfg.scalp_cost_floor                = InpScalpCostFloor;
+   cfg.scalp_signal_ttl_sec            = InpScalpSignalTtlSec;
+
    cfg.kill_switch_file               = InpKillSwitchFile;
+   cfg.alert_on_emergency_stop        = InpAlertOnEmergencyStop;
    cfg.journal_file                   = InpJournalFile;
    cfg.verbose_logging                = InpVerboseLogging;
 }
@@ -305,6 +392,26 @@ string ConfigValidate(const GoldAiConfig &cfg)
 
    if(cfg.magic_number == 0)
       problems += "magic_number must be non-zero so positions can be identified; ";
+
+   if(cfg.scalping_enabled)
+     {
+      if(cfg.scalp_ema_fast >= cfg.scalp_ema_slow)
+         problems += "scalp_ema_fast must be shorter than scalp_ema_slow; ";
+      if(cfg.scalp_stop_atr <= 0.0 || cfg.scalp_target_atr <= 0.0)
+         problems += "scalp stop/target ATR multiples must be positive; ";
+      if(cfg.scalp_atr_min_pct >= cfg.scalp_atr_max_pct)
+         problems += "scalp_atr_min_pct must be below scalp_atr_max_pct; ";
+      if(cfg.scalp_session_start_utc < 0 || cfg.scalp_session_start_utc > 23 ||
+         cfg.scalp_session_end_utc   < 0 || cfg.scalp_session_end_utc   > 24)
+         problems += "scalp session hours must be 0-23 / 0-24 UTC; ";
+      if(cfg.scalp_min_body < 0.0 || cfg.scalp_min_body > 1.0)
+         problems += "scalp_min_body must be between 0 and 1; ";
+      if(cfg.scalp_cost_floor < 0.0)
+         problems += "scalp_cost_floor cannot be negative; ";
+      if(!ConfigIsExecutableStrategy("scalp_v2_local"))
+         problems += "scalping is enabled but 'scalp_v2_local' is not in "
+                     "InpExecutableStrategies, so every signal would be refused; ";
+     }
 
    if(StringLen(cfg.kill_switch_file) == 0)
       problems += "kill_switch_file must be set - the local emergency stop depends on it; ";

@@ -166,20 +166,20 @@ def set_config(
     value: str,
     *,
     changed_by: str,
-    reason: str,
+    reason: str = "",
 ) -> ConfigChange:
     """Change one config value. The audit row IS the change (LN-3).
 
-    ``reason`` is mandatory and non-empty. An audit trail of changes without
-    reasons answers "what" but never "why", which is the question an incident
-    review actually asks.
+    ``reason`` is OPTIONAL. LN-3 requires that no rule change be *silent* —
+    it is satisfied by recording what changed, from what, by whom and when.
+    Demanding a typed justification for every click was my addition, and for a
+    single-operator app it made the three main switches tiresome to use without
+    making the trail more complete. A blank reason is stored as
+    ``"(no reason given)"`` so the row is still unambiguous.
     """
     if not key.strip():
         raise ValueError("config key cannot be empty")
-    if not reason.strip():
-        raise ValueError(
-            "a reason is required for every config change (LN-3)"
-        )
+    note = reason.strip() or "(no reason given)"
 
     previous = effective_config(connection).get(key)
     stamp = _now()
@@ -192,7 +192,7 @@ def set_config(
                 (key, old_value, new_value, changed_by, changed_at, reason)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (key, previous, value, changed_by, stamp, reason),
+            (key, previous, value, changed_by, stamp, note),
         )
         row_id = int(cursor.lastrowid or 0)
         connection.execute(
@@ -200,7 +200,7 @@ def set_config(
             INSERT INTO system_events (occurred_at, kind, detail, actor)
             VALUES (?, 'config_changed', ?, ?)
             """,
-            (stamp, f"{key}: {previous!r} -> {value!r} ({reason})", changed_by),
+            (stamp, f"{key}: {previous!r} -> {value!r} ({note})", changed_by),
         )
         connection.execute("COMMIT")
     except Exception:
@@ -214,7 +214,7 @@ def set_config(
         new_value=value,
         changed_by=changed_by,
         changed_at=stamp,
-        reason=reason,
+        reason=note,
     )
 
 
@@ -268,12 +268,14 @@ def set_module(
     enabled: bool,
     *,
     changed_by: str,
-    reason: str,
+    reason: str = "",
 ) -> None:
-    """Switch one module. Append-only and audited, same as config."""
-    if not reason.strip():
-        raise ValueError("a reason is required for every module change")
+    """Switch one module. Append-only and audited, same as config.
 
+    ``reason`` is optional for the same reason as :func:`set_config`: LN-3 asks
+    that the change not be silent, and who/what/when already achieves that.
+    """
+    note = reason.strip() or "(no reason given)"
     stamp = _now()
     connection.execute("BEGIN")
     try:
@@ -283,7 +285,7 @@ def set_module(
                 (module, enabled, changed_by, changed_at, reason)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (module.value, 1 if enabled else 0, changed_by, stamp, reason),
+            (module.value, 1 if enabled else 0, changed_by, stamp, note),
         )
         connection.execute(
             """
@@ -292,7 +294,7 @@ def set_module(
             """,
             (
                 stamp,
-                f"{module.value} -> {'ON' if enabled else 'OFF'} ({reason})",
+                f"{module.value} -> {'ON' if enabled else 'OFF'} ({note})",
                 changed_by,
             ),
         )

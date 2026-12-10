@@ -161,15 +161,36 @@ class TestEveryChangeIsAudited:
         )
         assert store.config_history(connection)[0].old_value == "5"
 
-    def test_a_reason_is_mandatory(self, connection: sqlite3.Connection) -> None:
-        """A trail without reasons answers "what" but never "why"."""
+    def test_a_blank_reason_is_allowed_and_still_recorded(
+        self, connection: sqlite3.Connection
+    ) -> None:
+        """LN-3 asks that the change not be SILENT, not that it be justified.
+
+        Demanding a typed reason for every click made the three switches this
+        app exists to operate tiresome without making the trail more complete.
+        Who, what, from what and when is the record; a blank reason becomes
+        "(no reason given)" so the row stays unambiguous.
+        """
         for blank in ("", "   "):
-            with pytest.raises(ValueError, match="reason is required"):
-                store.set_config(
-                    connection, "max_positions", "2",
-                    changed_by="t", reason=blank,
-                )
-        assert store.config_history(connection) == []
+            store.set_config(
+                connection, "max_positions", "2", changed_by="t", reason=blank
+            )
+        rows = store.config_history(connection)
+        assert len(rows) == 2
+        assert all(r.reason == "(no reason given)" for r in rows)
+        assert all(r.changed_by == "t" for r in rows)
+        assert all(r.old_value is not None for r in rows)
+
+    def test_a_supplied_reason_is_kept_verbatim(
+        self, connection: sqlite3.Connection
+    ) -> None:
+        store.set_config(
+            connection, "max_positions", "2",
+            changed_by="t", reason="ADR-016 recommendation",
+        )
+        assert store.config_history(connection)[0].reason == (
+            "ADR-016 recommendation"
+        )
 
     def test_a_change_also_writes_a_system_event(
         self, connection: sqlite3.Connection
@@ -190,13 +211,19 @@ class TestEveryChangeIsAudited:
         kinds = [e.kind for e in store.recent_events(connection)]
         assert "module_switched" in kinds
 
-    def test_a_module_switch_requires_a_reason(
+    def test_a_module_switch_needs_no_reason_but_is_still_audited(
         self, connection: sqlite3.Connection
     ) -> None:
-        with pytest.raises(ValueError, match="reason is required"):
-            store.set_module(
-                connection, store.Module.ICC, True, changed_by="t", reason=""
-            )
+        """One click to switch a module; the record is written regardless."""
+        store.set_module(
+            connection, store.Module.ICC, True, changed_by="t", reason=""
+        )
+        assert store.module_states(connection)[store.Module.ICC] is True
+        events = [e for e in store.recent_events(connection)
+                  if e.kind == "module_switched"]
+        assert len(events) == 1
+        assert "icc -> ON" in events[0].detail
+        assert events[0].actor == "t"
 
     def test_defaults_need_no_rows(self, connection: sqlite3.Connection) -> None:
         """First boot must read sensibly without seeding the audit trail."""
@@ -601,12 +628,18 @@ class TestApi:
         assert response.status_code == 404
         assert "scalping" in response.json()["detail"]
 
-    def test_a_module_switch_needs_a_reason(
+    def test_a_module_switch_works_with_no_reason(
         self, client: TestClient, auth: dict[str, str]
     ) -> None:
-        assert client.post(
-            "/modules/icc", json={"enabled": True, "reason": ""}, headers=auth
-        ).status_code == 422
+        """The three switches are one click — that is the whole point of them."""
+        response = client.post(
+            "/modules/icc", json={"enabled": True}, headers=auth
+        )
+        assert response.status_code == 200
+        assert response.json()["enabled"] is True
+
+        events = client.get("/events", headers=auth).json()
+        assert any(e["kind"] == "module_switched" for e in events)
 
     def test_config_flags_pending_decisions(
         self, client: TestClient, auth: dict[str, str]
@@ -617,15 +650,16 @@ class TestApi:
         assert risk["pending_decision"]
         assert "incompatible" in risk["pending_decision"]
 
-    def test_config_change_requires_a_reason(
+    def test_config_change_works_with_no_reason(
         self, client: TestClient, auth: dict[str, str]
     ) -> None:
         response = client.post(
             "/config",
-            json={"key": "max_positions", "value": "3", "reason": ""},
+            json={"key": "max_positions", "value": "3"},
             headers=auth,
         )
-        assert response.status_code == 422
+        assert response.status_code == 200
+        assert response.json()["reason"] == "(no reason given)"
 
     def test_an_unknown_config_key_is_refused(
         self, client: TestClient, auth: dict[str, str]
@@ -700,6 +734,18 @@ class TestDashboardStopControls:
 
     def _page(self, client: TestClient) -> str:
         return str(client.get("/").text)
+
+    def test_toggling_a_module_does_not_prompt(
+        self, client: TestClient
+    ) -> None:
+        """Reported as "WHY DO I NEED TO WRITE SOMETHING" — fairly.
+
+        LN-3 needs the change recorded, not justified.
+        """
+        page = self._page(client)
+        _, _, after = page.partition("async function toggleModule")
+        body = after[: after.index("\n}")]
+        assert "prompt(" not in body, "switching a module must be one click"
 
     def test_controls_are_rebuilt_only_on_a_state_change(
         self, client: TestClient

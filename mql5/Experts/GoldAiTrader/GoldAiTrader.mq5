@@ -38,6 +38,7 @@
 #include <GoldAiTrader/OrderExecutor.mqh>
 #include <GoldAiTrader/Reconciler.mqh>
 #include <GoldAiTrader/RiskGate.mqh>
+#include <GoldAiTrader/ScalperV2.mqh>
 #include <GoldAiTrader/SignalIntake.mqh>
 #include <GoldAiTrader/SpecLoader.mqh>
 
@@ -67,6 +68,13 @@ CRiskGate       g_risk;
 CBasketManager  g_basket;
 CReconciler     g_reconciler;
 CSignalIntake   g_intake;
+CScalperV2      g_scalper;
+
+//--- Forward declaration: OnTick submits signals before this is defined.
+void SubmitSignal(const SignalFetch &fetch, const int index,
+                  const bool emergency, const bool news_blackout,
+                  const string news_reason, const bool session_open,
+                  const bool in_rollover);
 
 RiskCounters    g_counters;
 string          g_symbols[];        // resolved broker names
@@ -275,7 +283,8 @@ int OnInit()
 
    //--- Kill switch FIRST, so a pre-existing emergency stop is honoured
    //--- before a single tick is processed (C-11).
-   g_kill.Init(g_cfg.kill_switch_file, InpKillSwitchCheckMs, GetPointer(g_journal));
+   g_kill.Init(g_cfg.kill_switch_file, InpKillSwitchCheckMs, GetPointer(g_journal),
+               g_cfg.alert_on_emergency_stop);
    if(g_kill.IsEngaged())
       g_journal.Warn("starting_with_emergency_stop_engaged",
          StringFormat("\"reason\":\"%s\",\"detail\":\"%s\"",
@@ -288,6 +297,18 @@ int OnInit()
                  g_cfg.basket_target_cost_multiple);
    g_reconciler.Init(g_cfg, GetPointer(g_journal), GetPointer(g_executor));
    g_intake.Init(g_cfg, GetPointer(g_journal));
+
+   if(g_cfg.scalping_enabled)
+     {
+      if(!g_scalper.Init(g_cfg, g_symbols, g_symbol_count, GetPointer(g_journal)))
+         g_journal.Warn("scalper_partial_init",
+            "\"detail\":\"some indicator handles failed; those symbols will be "
+            "skipped. Check the Experts tab.\"");
+      g_journal.Info("scalping_enabled",
+         "\"detail\":\"local scalping engine ON. Signals are computed in the EA and "
+         "still pass through RiskGate. MEASURED EXPECTANCY IS NEGATIVE - see "
+         "docs/15-SCALPER-V2-REPORT.md. Demo only.\"");
+     }
 
    if(!ResolveConfiguredSymbols())
    {
@@ -403,6 +424,23 @@ void OnTick()
    //=== 5. Entries. LAST, because this is the step that can block. ====
    if(emergency || daily_breached) return;
    if(!session_open || in_rollover) return;
+
+   //--- Signal source A: the LOCAL scalping engine. Computed in the EA, so it
+   //--- needs no Python, no network and no backend. Checked first because it
+   //--- cannot block; the network poll can.
+   if(g_cfg.scalping_enabled)
+     {
+      for(int s = 0; s < g_symbol_count; s++)
+        {
+         SpecRefreshQuote(g_specs[s]);
+         const SignalFetch local = g_scalper.Evaluate(s, g_specs[s]);
+         if(local.have_signal)
+            SubmitSignal(local, s, emergency, news_blackout, news_reason,
+                         session_open, in_rollover);
+        }
+     }
+
+   //--- Signal source B: the network endpoint (Python, ADR-003).
    if(StringLen(g_cfg.signal_endpoint) == 0) return;
 
    const SignalFetch fetch = g_intake.Poll();
@@ -421,7 +459,24 @@ void OnTick()
       return;
    }
 
-   SpecRefreshQuote(g_specs[index]);
+   SubmitSignal(fetch, index, emergency, news_blackout, news_reason,
+                session_open, in_rollover);
+}
+
+//+------------------------------------------------------------------+
+//| Put ONE signal through the gate and, if approved, execute it.    |
+//|                                                                  |
+//| Shared by both signal sources - the local scalping engine and     |
+//| the network endpoint - deliberately. If each had its own copy,    |
+//| a risk check could be added to one path and missed on the other,  |
+//| and the one that got missed would be the one nobody tested.       |
+//+------------------------------------------------------------------+
+void SubmitSignal(const SignalFetch &fetch, const int index,
+                  const bool emergency, const bool news_blackout,
+                  const string news_reason, const bool session_open,
+                  const bool in_rollover)
+{
+   if(index < 0 || index >= g_symbol_count) return;
 
    RiskContext ctx;
    ctx.emergency_stop       = emergency;
@@ -464,6 +519,9 @@ void OnTick()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
+   if(g_cfg.scalping_enabled)
+      g_scalper.Release();   // free the indicator handles
+
    g_journal.Info("ea_stopping",
       StringFormat("\"reason_code\":%d,\"journal_lines\":%I64d,\"detail\":\"open positions "
                    "remain protected by their server-side stop-losses\"",

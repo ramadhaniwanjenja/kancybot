@@ -94,7 +94,9 @@ class ModuleResponse(BaseModel):
 
 class ModuleRequest(BaseModel):
     enabled: bool
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str = Field(default="", max_length=500)
+    """Optional. The change is recorded either way (LN-3 needs the record, not
+    a justification), so flipping a switch stays one click."""
 
 
 class ConfigValue(BaseModel):
@@ -112,9 +114,10 @@ class ConfigValue(BaseModel):
 class ConfigChangeRequest(BaseModel):
     key: str = Field(min_length=1, max_length=100)
     value: str = Field(max_length=500)
-    reason: str = Field(min_length=1, max_length=500)
-    """Mandatory. An audit trail without reasons answers "what" but never
-    "why", which is the question an incident review actually asks (LN-3)."""
+    reason: str = Field(default="", max_length=500)
+    """Optional. Stored as "(no reason given)" when blank — the row stays
+    unambiguous, and LN-3 is satisfied by recording what changed, by whom and
+    when."""
 
 
 class ConfigChangeResponse(BaseModel):

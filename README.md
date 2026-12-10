@@ -60,6 +60,12 @@ control surface for **Linux and Windows**.
 > nothing has left demo, and the app controls modules rather than showing live trades —
 > because there are none.
 >
+> **Want to see scalping run on demo right now?**
+> [`docs/operations/START-SCALPING-ON-DEMO.md`](docs/operations/START-SCALPING-ON-DEMO.md)
+> — 6 steps, no Python, no backend. The scalper now runs inside the EA.
+> Read the warning at the top first: all 12 measured configurations lost money,
+> so this validates the *plumbing*, not the strategy.
+>
 > Outstanding — three things, two of them five-minute jobs for you:
 > - **Run `CalendarExport.mq5`** (~5 min) → unblocks the news blackout.
 >   [Step-by-step](docs/operations/running-calendarexport.md).

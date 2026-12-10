@@ -618,6 +618,67 @@ deployment, HTTPS (binds to localhost; TLS is Phase 9), native mobile (ADR-002),
 
 ---
 
+## ADR-019 · 2026-12-10 · Accepted (owner request)
+
+**Title:** The scalper runs inside the EA; the emergency-stop Alert and the change-reason prompts
+are removed.
+
+**Context:** The owner asked to run scalping on demo, and reported two usability failures: the
+emergency-stop `Alert()` froze the MetaTrader UI, and every module toggle demanded a typed reason.
+
+**Decisions:**
+
+1. **`InpAlertOnEmergencyStop`, default `false`.** `Alert()` opens a MODAL window that blocks the
+   whole terminal until dismissed, and under Wine it often appears behind the main window or
+   off-screen — presenting as MetaTrader having frozen, which is exactly what the owner hit. The
+   stop is already recorded in the Journal, the JSONL log and the sentinel file, so the popup
+   carried no information those lack. A `Print()` replaces it.
+
+2. **Reasons on config and module changes are now OPTIONAL**, stored as `"(no reason given)"` when
+   blank. LN-3 forbids a *silent* rule change; recording what changed, from what, by whom and when
+   satisfies that. Demanding a typed justification as well was my addition, and it made the three
+   switches this app exists to operate tiresome without making the trail more complete. The
+   emergency-stop confirmation phrase is **unchanged** — that one guards against a stray click, which
+   is a different thing.
+
+3. **The scalper is implemented in MQL5** (`ScalperV2.mqh`) rather than driven from Python.
+   ADR-001 means the Python side has no live price feed on Linux; the EA already has every bar. This
+   removes the feed problem, the HTTPS round trip, the HMAC envelope and the backend from the path
+   between a bar closing and an order.
+
+   It bypasses nothing. The signal goes through the same `SignalFetch` → `CRiskGate::Evaluate` →
+   `COrderExecutor::Open` path MockSignal used in Phase 2. `SubmitSignal()` was extracted so both
+   signal sources share one code path — two copies would let a risk check be added to one and missed
+   on the other, and the missed one would be the untested one.
+
+   `signature_valid = true` on local signals, which is correct rather than a bypass: the HMAC proves
+   a signal crossed the network from the authorised service. This one never left the EA's memory, so
+   there is no transport to spoof. The gate's other checks all still run.
+
+4. **Default OFF, and parity-tested.** `InpScalpingEnabled = false` because measured expectancy is
+   negative (ADR-016). `test_scalper_mql5_parity.py` checks every MQL5 default against
+   `ScalperV2Params`, because two implementations of one strategy drift silently — and if they
+   diverge, the demo run tests rules the report never measured with nothing to say so.
+
+**Caught by an existing test:** adding `scalp_v2_local` to the MQL5 whitelist broke
+`test_executable_strategies_agree`, because the Python `RiskConfig` still listed only
+`momentum_m1`. That is the mechanical parity test earning its keep — a divergence there would have
+made one side refuse every signal with no explanation.
+
+**Two details worth recording:**
+
+- The session gate reads **`TimeGMT()`, not `TimeCurrent()`**. The measured 13:00-17:00 window is
+  UTC and this broker's server runs GMT+2/+3, so server time would shift the whole window two or
+  three hours onto the wrong part of the day. Asserted by a source test.
+- Signals are evaluated on **bar 1**, the last closed bar, never bar 0. Bar 0's close, high and low
+  all still change, so a rule tested against it would fire and un-fire within the same minute.
+
+**Honesty note carried into the UI and the guide:** the EA journals, on startup, that measured
+expectancy is negative. Demo running validates the plumbing — a trade opens, carries a server-side
+stop, is managed, closes with a recorded reason — not the strategy.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:

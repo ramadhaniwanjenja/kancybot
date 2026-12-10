@@ -321,15 +321,17 @@ async function renderModules() {
   }).join("");
 }
 
+// One click. No prompt.
+//
+// LN-3 asks that a rule change not be SILENT — who, what, from what, and when
+// is already recorded on every switch. Demanding a typed justification as well
+// was my addition, and it made the three switches this app exists to operate
+// tiresome to use without making the trail any more complete.
 async function toggleModule(module, enabled) {
-  const reason = prompt(
-    "Reason for switching " + module + " " + (enabled ? "ON" : "OFF") +
-    "?\n\nRequired — every change is audited (LN-3)."
-  );
-  if (!reason) { return; }
   try {
     await api("/modules/" + encodeURIComponent(module), {
-      method: "POST", body: JSON.stringify({ enabled, reason })
+      method: "POST",
+      body: JSON.stringify({ enabled, reason: "switched from dashboard" })
     });
     renderModules();
     loadEvents();
@@ -360,10 +362,9 @@ async function renderConfig() {
 async function editConfig(key, current) {
   const value = prompt("New value for " + key, current);
   if (value === null) { return; }
-  const reason = prompt(
-    "Reason for changing " + key + "?\n\nRequired — every change is audited (LN-3)."
-  );
-  if (!reason) { return; }
+  // No second prompt. Leave the reason blank and it records
+  // "(no reason given)" — still unambiguous, still audited.
+  const reason = "changed from dashboard";
   try {
     await api("/config", {
       method: "POST", body: JSON.stringify({ key, value, reason })

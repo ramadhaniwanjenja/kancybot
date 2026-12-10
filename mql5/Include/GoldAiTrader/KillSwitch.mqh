@@ -60,16 +60,20 @@ private:
    bool              m_engaged;
    ENUM_KILL_REASON  m_reason;
    string            m_detail;
+   bool              m_alert;
    CJournal         *m_journal;
 
 public:
    CKillSwitch() : m_sentinel_path(""), m_check_interval_ms(1000), m_last_check_ms(0),
-                   m_engaged(false), m_reason(KILL_NONE), m_detail(""), m_journal(NULL) {}
+                   m_engaged(false), m_reason(KILL_NONE), m_detail(""), m_alert(false),
+                   m_journal(NULL) {}
 
-   void Init(const string sentinel_path, const int check_interval_ms, CJournal *journal)
+   void Init(const string sentinel_path, const int check_interval_ms, CJournal *journal,
+             const bool alert_on_stop = false)
    {
       m_sentinel_path     = sentinel_path;
       m_check_interval_ms = check_interval_ms;
+      m_alert             = alert_on_stop;
       m_journal           = journal;
       m_last_check_ms     = 0;
       // Check immediately: if the sentinel is already present at startup, the
@@ -101,7 +105,15 @@ public:
       // Without this, restarting the terminal would silently resume trading
       // after an emergency — the opposite of what an emergency stop means.
       WriteSentinel(reason, detail);
-      Alert("GOLD AI TRADER EMERGENCY STOP: ", KillReasonName(reason), " - ", detail);
+      // Alert() is MODAL: it blocks the entire terminal UI until dismissed,
+      // and under Wine the window often opens behind the main one or
+      // off-screen, which presents as MetaTrader having frozen. Off by
+      // default - the stop is already in the Journal, the JSONL log and the
+      // sentinel file, so the popup carries no information those lack.
+      if(m_alert)
+         Alert("GOLD AI TRADER EMERGENCY STOP: ", KillReasonName(reason), " - ", detail);
+      else
+         Print("GOLD AI TRADER EMERGENCY STOP: ", KillReasonName(reason), " - ", detail);
    }
 
    //+---------------------------------------------------------------+
