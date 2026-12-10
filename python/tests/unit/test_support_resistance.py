@@ -18,6 +18,7 @@ import math
 
 import pytest
 
+from goldai.analysis.sr_scoring import ScoringModel
 from goldai.analysis.support_resistance import (
     TIMEFRAME_WEIGHTS,
     ScoreBreakdown,
@@ -489,7 +490,7 @@ class TestScore:
             for z in zones:
                 s = z.score
                 for name, value in s.as_dict().items():
-                    if name == "band":
+                    if name in {"band", "model"}:
                         continue
                     assert isinstance(value, float)
                     assert 0.0 <= value <= 1.0, f"{name}={value}"
@@ -542,9 +543,16 @@ class TestScore:
         assert zone.score.recency < 0.5
 
     def test_total_is_the_documented_weighted_mean(self) -> None:
-        """§4.3 formula, recomputed independently from the stored components."""
-        params = SRParams()
-        for z in build_zones(noisy(500, seed=8), "H1", published_only=False):
+        """§4.3 formula, recomputed independently from the stored components.
+
+        Pins the FROZEN V1 model explicitly. V1 is falsified and no longer the
+        default, but ``13-SR-REPORT.md`` must stay reproducible, so its formula
+        is still held to the spec.
+        """
+        params = SRParams(scoring=ScoringModel.COMPOSITE_V1)
+        for z in build_zones(
+            noisy(500, seed=8), "H1", params, published_only=False
+        ):
             s = z.score
             expected = (
                 params.w_touch_count * s.touch_count
@@ -558,6 +566,7 @@ class TestScore:
     def test_weights_can_be_changed_without_rescaling(self) -> None:
         """§4.3: normalising by the weight sum keeps the score in 0-1."""
         params = SRParams(
+            scoring=ScoringModel.COMPOSITE_V1,
             w_touch_count=5.0, w_reaction_quality=3.0, w_timeframe=2.0,
             w_recency=1.0, w_maturity=9.0,
         )
@@ -588,14 +597,35 @@ class TestScore:
 
 
 class TestPublishing:
-    def test_single_touch_zones_are_suppressed(self) -> None:
-        """§4.5 / SR-10: one touch is a turning point, not a level."""
+    def test_v1_suppresses_single_touch_zones(self) -> None:
+        """§4.5 / SR-10 as originally written: one touch is a turning point."""
+        params = SRParams(scoring=ScoringModel.COMPOSITE_V1)
+        zones = build_zones(noisy(800, seed=6), "M5", params)
+        assert all(z.touch_count >= params.min_touches for z in zones)
+
+    def test_v2_PUBLISHES_single_touch_zones(self) -> None:
+        """The inversion, and the bug it caused.
+
+        V2 rates 1-touch zones strongest, so V1's ``min_touches = 2`` hid
+        exactly the zones the engine now exists to surface. That made the §6.3
+        confirmation filter veto *nothing at all* — a silent no-op that looked
+        like "the filter does not help" rather than a wiring fault.
+        """
         zones = build_zones(noisy(800, seed=6), "M5")
-        assert all(z.touch_count >= SRParams().min_touches for z in zones)
+        assert any(z.touch_count == 1 for z in zones)
+
+    def test_v2_suppresses_the_coin_flip_zones(self) -> None:
+        """SR-10's intent, applied to what the data says is insignificant."""
+        params = SRParams()
+        zones = build_zones(noisy(800, seed=6), "M5")
+        assert all(z.score.total >= params.v2_min_publish_score for z in zones)
+        # The 5+-touch bin sits at 0.500 and must not be published.
+        assert all(z.touch_count < 5 for z in zones)
 
     def test_low_scoring_zones_are_suppressed(self) -> None:
-        zones = build_zones(noisy(800, seed=6), "M5")
-        assert all(z.score.total >= SRParams().min_publish_score for z in zones)
+        params = SRParams(scoring=ScoringModel.COMPOSITE_V1)
+        zones = build_zones(noisy(800, seed=6), "M5", params)
+        assert all(z.score.total >= params.min_publish_score for z in zones)
 
     def test_publishing_is_a_subset_of_everything(self) -> None:
         bars = noisy(800, seed=6)
@@ -900,6 +930,7 @@ class TestDegenerateInput:
         assert zones
         keys = set(zones[0].score.as_dict())
         assert keys == {
+            "model",
             "c1_touch_count", "c2_reaction_quality", "c3_timeframe",
             "c4_recency", "c5_maturity", "total", "band",
         }
@@ -950,14 +981,16 @@ class TestFormationVisitCounting:
         assert supports, "the V should produce a support zone"
         assert min(z.touch_count for z in supports) == 1
 
-    def test_a_single_visit_is_not_published(self) -> None:
-        """SR-10: one touch is a turning point, not a level."""
+    def test_a_single_visit_is_not_published_under_v1(self) -> None:
+        """SR-10 as originally written. V2 deliberately reverses this."""
         bars = [*flat(40, price=100.0)]
         bars += [bar(p + 0.3, p - 0.3, p) for p in
                  (98, 96, 94, 92, 90, 92, 94, 96, 98)]
         bars += flat(60, price=100.0)
 
-        published = build_zones(bars, "M15")
+        published = build_zones(
+            bars, "M15", SRParams(scoring=ScoringModel.COMPOSITE_V1)
+        )
         assert all(z.touch_count >= 2 for z in published)
 
     def test_lingering_in_the_zone_at_formation_still_counts_once(self) -> None:

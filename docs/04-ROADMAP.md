@@ -162,7 +162,7 @@ strategy must not be deployed.**
 
 ---
 
-## Phase 4 — Support & Resistance engine ✅ **COMPLETE** (negative result on scoring)
+## Phase 4 — Support & Resistance engine ✅ **CLOSED**
 
 - ✅ `goldai/core/structure.py` — swing/pivot detection, property-tested (shared with ICC). 40 tests.
   Carries the `confirmed_at_index = i + N` causality rule.
@@ -184,12 +184,22 @@ reactions with measured hit rates; higher-TF context demonstrably influencing lo
 | Zones validated with measured hit rates | ✅ 57,301 approaches, Wilson CIs, six-way robustness |
 | Higher-TF context influencing lower-TF signals | ⚠️ Direction confirmed, magnitude only 2.5 pp with overlapping CIs |
 
-**Met on measurement, failed on usefulness** — which is the result, not a reason to re-tune. The
-score is suspended per **ADR-014**; the zone mechanics are kept and feed Phase 5. The owner decision
-that closes this phase is [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3.
+**Closed 2026-12-10.** The V1 composite was falsified (ADR-014); the owner chose option A and the
+replacement — a **calibrated freshness scorer** — is implemented and validated out-of-sample at
+0.4 % calibration error, AUC 0.550 (ADR-015, [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md)).
 
-The one finding to carry forward: **level freshness is a large, robust effect** (fresh levels hold
-69.0 %, 5+-touch levels 49.9 %). That is not yet an expectancy claim and needs its own backtest.
+Revised gate status:
+
+| Clause | Status |
+|---|---|
+| Methodology documented and approved | ✅ V2 approved and validated out-of-sample |
+| Zones validated with measured hit rates | ✅ 95,293 approaches; +19.0 pp band spread |
+| Higher-TF context influencing lower-TF signals | ⚠️ Mechanism works; the *premise* is false (the timeframe effect was composition) |
+
+The third clause is **answered and reframed** rather than passed: use freshness, which is measurable
+on any timeframe, not timeframe rank. Carried forward: fresh levels hold ~69 %, 5+-touch levels
+~50 %. That is **not** an expectancy claim — the §6.3 filter improves the frozen momentum baseline by
+~3 pp win rate but the trades still lose money.
 
 ---
 

@@ -1,6 +1,6 @@
 # Support & Resistance Engine — Technical Specification
 
-Version 0.2 · 2026-12-10 · **Written before implementation** (roadmap Phase 4, dev rule §11.3)
+Version 0.3 · 2026-12-10 · **Written before implementation** (roadmap Phase 4, dev rule §11.3)
 
 Covers requirements **SR-1 … SR-14** from `docs/01-SRS-ANALYSIS.md` §3.4 and SRS §4.3.
 
@@ -20,8 +20,27 @@ Covers requirements **SR-1 … SR-14** from `docs/01-SRS-ANALYSIS.md` §3.4 and 
 > behaviour. The decision on what replaces the score is
 > `docs/13-SR-REPORT.md` §5.3.
 >
-> Version 0.2 adds only what implementation and measurement discovered: §2.4,
+> Version 0.2 added only what implementation and measurement discovered: §2.4,
 > §4.6, §7.5, and two §8 rows. No rule was altered after seeing results.
+>
+> ## ✅ Version 0.3: the score was REPLACED, with the owner's approval
+>
+> The owner chose **option A**. §4's composite is superseded by a **calibrated
+> freshness scorer**: the score is now a measured hold probability keyed on
+> touch count, validated out-of-sample at 0.4 % calibration error
+> ([`docs/14-SR-FRESHNESS-REPORT.md`](../14-SR-FRESHNESS-REPORT.md)).
+>
+> | | V1 (§4, frozen) | V2 (current) |
+> |---|---|---|
+> | Score | weighted sum of 5 invented components | **measured hold probability** |
+> | Features | 5 | **1** — the other four measured inert or redundant |
+> | Bands | positions on an index | **"STRONG = holds ~69 %"** |
+> | Publish rule | >= 2 touches, score >= 0.30 | **>= 1 touch, score >= 0.53** |
+> | §6.3 filter | unusable (STRONG meant weakest) | **available, off by default** |
+>
+> §4, §4.2 and §4.5 below describe V1 and are kept **only** because the frozen
+> model must stay reproducible. For current behaviour read
+> `goldai/analysis/sr_scoring.py` and report 14.
 
 ---
 

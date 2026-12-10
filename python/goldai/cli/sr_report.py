@@ -23,6 +23,7 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 
+from goldai.analysis.sr_scoring import ScoringModel
 from goldai.analysis.sr_validation import (
     DEFAULT_HORIZON_BARS,
     ValidationResult,
@@ -173,6 +174,7 @@ def report(
     horizon: int,
     include_unpublished: bool,
     dump: Path | None = None,
+    model: ScoringModel = ScoringModel.FRESHNESS_V2,
 ) -> int:
     manifest_path = folder / "manifest.json"
     if not manifest_path.exists():
@@ -184,12 +186,22 @@ def report(
         return 2
 
     manifest = load_manifest(manifest_path)
-    params = SRParams()
+    params = SRParams(scoring=model)
 
     print(_RULE)
     print("GOLD AI TRADER — Support & Resistance Validation (Phase 4, spec §7)")
     print(_RULE)
     print(f"Broker        : {manifest.broker} ({manifest.server})")
+    print(f"Scoring model : {model.value}")
+    if model is ScoringModel.FRESHNESS_V2:
+        print(f"Calibration   : {params.calibration.describe()}")
+        print(f"                {params.calibration.source}")
+        print(f"Bands         : STRONG >= {params.v2_strong_threshold:.2f}, "
+              f"MODERATE >= {params.v2_moderate_threshold:.2f} "
+              "(hold-probability units)")
+    else:
+        print("                FROZEN and FALSIFIED — kept only to reproduce "
+              "docs/13-SR-REPORT.md")
     print(f"Pivot strength: {params.pivot_strength} (confirmation lag "
           f"{params.pivot_strength} bars)")
     print(f"Clustering    : {params.cluster_atr_multiple:.2f} x ATR"
@@ -212,6 +224,17 @@ def report(
             "Zone set      : published only — note the 0.0-0.3 bucket is "
             "EMPTY by\n                construction, since min_publish_score "
             "is 0.30"
+        )
+
+    # V2 scores are probabilities clustered near the base rate, so §7.2's
+    # fixed edges would put every one of them in a single bucket. The band
+    # thresholds are the meaningful cut points for that model.
+    buckets: tuple[tuple[float, float], ...] | None = None
+    if model is ScoringModel.FRESHNESS_V2:
+        buckets = (
+            (0.0, params.v2_moderate_threshold),
+            (params.v2_moderate_threshold, params.v2_strong_threshold),
+            (params.v2_strong_threshold, 1.01),
         )
 
     wanted = symbols or tuple(sorted(manifest.symbols))
@@ -259,6 +282,7 @@ def report(
                 params,
                 horizon=horizon,
                 include_unpublished=include_unpublished,
+                buckets=buckets,
             )
             results.append(result)
             _print_result(result)
@@ -374,6 +398,15 @@ def main(argv: list[str] | None = None) -> int:
         help="use only the most recent N bars per series",
     )
     parser.add_argument(
+        "--model",
+        choices=[m.value for m in ScoringModel],
+        default=ScoringModel.FRESHNESS_V2.value,
+        help=(
+            "which scorer to evaluate (default freshness_v2); "
+            "composite_v1 reproduces docs/13-SR-REPORT.md"
+        ),
+    )
+    parser.add_argument(
         "--dump",
         type=Path,
         default=None,
@@ -416,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         args.horizon,
         args.include_unpublished,
         args.dump,
+        ScoringModel(args.model),
     )
 
 

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
+from goldai.analysis.sr_context import HigherTimeframeContext
 from goldai.core.candles import Candle
 from goldai.core.indicators import Candlestick
 from goldai.core.risk import RiskConfig
@@ -110,6 +111,16 @@ class BacktestResult:
     signals_refused_by_risk: int = 0
     risk_refusal_counts: dict[str, int] = field(default_factory=dict)
     strategy_rejection_counts: dict[str, int] = field(default_factory=dict)
+
+    signals_refused_by_context: int = 0
+    """Signals vetoed by the higher-timeframe S/R filter (spec §6.3).
+
+    Counted separately from risk refusals so the filter's effect can be read
+    off directly rather than inferred from a change in trade count.
+    """
+
+    context_timeframe: str | None = None
+    """Which timeframe supplied the S/R context, or None if the filter was off."""
 
     trades: list[Trade] = field(default_factory=list)
     starting_equity: float = 100.0
@@ -268,6 +279,7 @@ def run_backtest(
     starting_equity: float = 100.0,
     target_r_multiple: float = 1.5,
     slippage_points: float = 0.0,
+    sr_context: HigherTimeframeContext | None = None,
 ) -> BacktestResult:
     """Run the momentum strategy over ``candles``.
 
@@ -289,6 +301,10 @@ def run_backtest(
             behaviour is what gets measured.
         slippage_points: Extra adverse points on entry and exit. Default 0
             because demo fills are already optimistic; raise it to stress-test.
+        sr_context: Optional higher-timeframe S/R filter (spec §6.3). When
+            supplied, an entry is vetoed if a STRONG opposing zone sits within
+            ``confirm_atr_distance`` ATR. Passing ``None`` reproduces the frozen
+            v1 baseline exactly, which is what keeps the comparison meaningful.
     """
     result = BacktestResult(
         symbol=spec.symbol,
@@ -320,6 +336,8 @@ def run_backtest(
 
     by_index = {s.index: s for s in series.signals if s.fired}
     result.signals_generated = len(by_index)
+    if sr_context is not None:
+        result.context_timeframe = sr_context.timeframe
 
     equity = starting_equity
     position: _OpenPosition | None = None
@@ -402,6 +420,18 @@ def run_backtest(
             _count(result.risk_refusal_counts, "daily_loss_limit")
             result.signals_refused_by_risk += 1
             continue
+
+        # Higher-timeframe S/R confirmation (SR-11, spec §6.3), applied LAST
+        # so it only ever removes trades the risk gates already allowed. Placing
+        # it earlier would change which refusal a signal is attributed to and
+        # make the two runs' refusal counts incomparable.
+        if sr_context is not None:
+            # Only bars that had CLOSED by this decision time are fed in.
+            sr_context.advance_to(candle.available_at)
+            verdict = sr_context.confirms(signal.side.value, signal.entry_price)
+            if verdict.blocked:
+                result.signals_refused_by_context += 1
+                continue
 
         # ---- FILL AT THE NEXT BAR'S OPEN, never at the signal bar's close -----
         # The close is only knowable once the bar has closed, so filling there

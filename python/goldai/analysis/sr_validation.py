@@ -99,6 +99,17 @@ class Approach:
     lower: float
     upper: float
     atr_at_approach: float
+    touches: int = 0
+    """Raw touch count at approach time.
+
+    Recorded directly rather than reverse-engineered from ``score.touch_count``,
+    which saturates at ``touch_saturation`` and so cannot distinguish 5 touches
+    from 50. The freshness scorer is calibrated on this.
+    """
+
+    age_bars: int = 0
+    """Bars since the zone became knowable, at approach time."""
+
     outcome: Outcome = Outcome.UNRESOLVED
     bars_to_outcome: int | None = None
 
@@ -318,6 +329,8 @@ def collect_approaches(
                     lower=zone.lower,
                     upper=zone.upper,
                     atr_at_approach=atr_now,
+                    touches=zone.touch_count,
+                    age_bars=index - zone.formed_at_index,
                 )
             )
 
@@ -378,15 +391,28 @@ def _with_outcome(
         lower=approach.lower,
         upper=approach.upper,
         atr_at_approach=approach.atr_at_approach,
+        touches=approach.touches,
+        age_bars=approach.age_bars,
         outcome=outcome,
         bars_to_outcome=elapsed,
     )
 
 
-def bucket_by_score(approaches: Sequence[Approach]) -> tuple[BucketResult, ...]:
-    """Group approaches into the §7.2 score buckets."""
+def bucket_by_score(
+    approaches: Sequence[Approach],
+    buckets: tuple[tuple[float, float], ...] = SCORE_BUCKETS,
+) -> tuple[BucketResult, ...]:
+    """Group approaches into score buckets.
+
+    ``buckets`` is a parameter because §7.2's fixed 0.0/0.3/0.5/0.7 edges were
+    written for V1's unitless index. The freshness scorer emits probabilities in
+    a narrow band around the base rate (0.50-0.69), all of which land inside a
+    single §7.2 bucket — which would report "one bucket, no spread" and look
+    like no result at all. Model-appropriate edges are supplied by the caller;
+    see ``cli/sr_report.py``.
+    """
     out: list[BucketResult] = []
-    for low, high in SCORE_BUCKETS:
+    for low, high in buckets:
         inside = [a for a in approaches if low <= a.score.total < high]
         out.append(
             BucketResult(
@@ -443,6 +469,7 @@ def validate(
     *,
     horizon: int = DEFAULT_HORIZON_BARS,
     include_unpublished: bool = False,
+    buckets: tuple[tuple[float, float], ...] | None = None,
 ) -> ValidationResult:
     """Run the full §7 validation for one symbol and timeframe."""
     settings = params or SRParams()
@@ -469,7 +496,7 @@ def validate(
         zones_formed=zones_formed,
         zones_pruned=zones_pruned,
         approaches=resolved,
-        buckets=bucket_by_score(resolved),
+        buckets=bucket_by_score(resolved, buckets or SCORE_BUCKETS),
         components=component_correlations(resolved),
         overall_correlation=ComponentCorrelation(
             name="total score", coefficient=coefficient, samples=samples

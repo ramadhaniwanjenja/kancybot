@@ -139,27 +139,34 @@ per account, with a pre-flight feasibility check, a basket-level cap and a hard 
 | ID | Requirement |
 |---|---|
 | SR-1 | Identify significant historical swing highs/lows |
-| SR-2 | Detect repeated price reactions |
+| SR-2 | ~~Detect repeated price reactions~~ → **AMENDED**: detect *untested* levels; repeated testing weakens a level |
 | SR-3 | Represent **zones** (upper/lower boundaries), not only single lines |
-| SR-4 | Classify strong / moderate / weak |
-| SR-5 | Evaluate number **and quality** of historical reactions |
-| SR-6 | Weight by timeframe importance |
+| SR-4 | Classify strong / moderate / weak → **AMENDED**: as measured hold *probabilities* |
+| SR-5 | ~~Evaluate number **and quality** of historical reactions~~ → **AMENDED**: number only, inverted; quality measured non-predictive and dropped |
+| SR-6 | ~~Weight by timeframe importance~~ → **WITHDRAWN**: the effect was composition, not timeframe |
 | SR-7 | Detect broken levels and role reversals |
 | SR-8 | Identify nearest support and resistance to current price |
 | SR-9 | Detect breakout and rejection conditions |
-| SR-10 | Suppress insignificant levels |
+| SR-10 | Suppress insignificant levels → **AMENDED**: suppress levels measured at a coin flip (5+ touches), not levels with < 2 touches |
 | SR-11 | Analyse M1, M5, M15, H1, H4; higher TF gives context to lower TF entries |
 | SR-12 | Per zone: boundaries, origin timeframe, strength score, reaction history, last test, intact/broken/retested |
 | SR-13 | **Transparent, documented scoring methodology** — no arbitrary scores (your brief §5) |
 | SR-14 | Scoring methodology itself is **outstanding** (§12) |
 
 **Status after Phase 4.** All fourteen are implemented and specified in
-[`specs/support-resistance-spec.md`](specs/support-resistance-spec.md). The
-scoring ones were then measured and the result was negative — see
-[`13-SR-REPORT.md`](13-SR-REPORT.md) §6 for per-requirement status and **C-15**
-above for the conflict this opened. SR-2, SR-4 and SR-5 are built as written but
-their ranking output is **suspended pending your decision**, because the data
-reverses their premise.
+[`specs/support-resistance-spec.md`](specs/support-resistance-spec.md).
+
+The scoring requirements were measured, falsified
+([`13-SR-REPORT.md`](13-SR-REPORT.md)), and then **amended with the owner's
+approval** — option A, implemented and validated out-of-sample in
+[`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md) §7. The five
+strikethroughs above are that amendment; **C-15 is closed** by it.
+
+The amendments are not a reinterpretation. SR-2 and SR-5 asserted that repeated
+reactions make a level strong; measurement showed the reverse, with a +18.6 pp
+out-of-sample gap holding on all four instruments. SR-6's timeframe weighting
+turned out to be Simpson's paradox. SR-1, SR-3, SR-7 … SR-9 and SR-11 … SR-14
+are unchanged.
 
 ### 3.5 Strategy Analyzer output contract — SRS §4.4
 
@@ -239,7 +246,7 @@ each, and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md) for what remains.
 | **C-12** | **Hedging + basket + MT5 netting assumptions** | Basket accounting must be correct under Hedging (independent tickets). Also note Exness XAUUSD has a non-zero **stops level** (reported ~250 points = $2.50) which sets a floor on SL/TP distance — must be read live, and will reject some tight scalp stops outright. | Non-blocking, will handle in EX-13 |
 | **C-13** | **"Learning system" scope is open-ended** | §6 and your brief §9 describe model training but name no target variable, no model family, and no acceptance metric. Building this before the execution engine is validated would be premature — the SRS's own closing principle agrees ("Add AI learning only after the core execution and risk-management engine has been validated"). I will defer it to Phase 6 and specify it then. | Non-blocking, deferring per SRS |
 | **C-14** | **No stated handling of XAUUSD weekend/24-7 symbols** | Exness offers both `XAUUSD` and a 24/7 variant. Symbol name and trading hours must be resolved from the terminal, not assumed. | Non-blocking, covered by EX-13 |
-| **C-15** | **SR-2/SR-5's premise is contradicted by the data** | SRS §4.3 requires ranking levels by repeated reactions, and treats more reactions as stronger. Measured over 57,301 approaches ([`13-SR-REPORT.md`](13-SR-REPORT.md)), the opposite holds: a fresh untested level holds 69.0 % of the time, a level with 5+ touches 49.9 %, consistently on every timeframe and under six robustness variants. The engine is implemented exactly as specified and the score is **suspended, not inverted** — reversing an approved requirement is the owner's call (rule §11.18). | **Blocking for S/R-based confirmation.** Decision options in [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3 |
+| **C-15** | **SR-2/SR-5's premise is contradicted by the data** | SRS §4.3 requires ranking levels by repeated reactions, and treats more reactions as stronger. Measured over 57,301 approaches ([`13-SR-REPORT.md`](13-SR-REPORT.md)), the opposite holds: a fresh untested level holds 69.0 % of the time, a level with 5+ touches 49.9 %, consistently on every timeframe and under six robustness variants. The engine is implemented exactly as specified and the score is **suspended, not inverted** — reversing an approved requirement is the owner's call (rule §11.18). | ✅ **RESOLVED 2026-12-10** — owner chose option A. SR-2/4/5/6/10 amended; see [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md) §7 |
 
 ---
 

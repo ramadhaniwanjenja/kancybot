@@ -4,9 +4,9 @@
 **no trading of any kind** — this reads the history you already exported and
 prints numbers.
 
-This is the command behind [`docs/13-SR-REPORT.md`](../13-SR-REPORT.md). Run it
-if you want to check those numbers yourself, or re-check them after any change
-to the S/R code.
+This is the command behind [`docs/14-SR-FRESHNESS-REPORT.md`](../14-SR-FRESHNESS-REPORT.md)
+(and, with `MODEL=composite_v1`, behind [`13-SR-REPORT.md`](../13-SR-REPORT.md)).
+Run it to check those numbers yourself, or after any change to the S/R code.
 
 ---
 
@@ -89,20 +89,42 @@ What each thing means:
 At the bottom you get the verdict block, which answers the one question the whole
 exercise exists for: *does a higher score mean the level holds more often?*
 
-**Expected answer today: no.** You should see something very close to:
+Since 2026-12-10 the default scorer is **V2 freshness**, so you should see a
+**positive** correlation of roughly `+0.14` and bands that behave as named:
 
 ```
-  series where rate rises monotonically: 1/16
-  mean top-minus-bottom bucket spread  : -10.9 pp
-  mean score-outcome correlation       : -0.103
+  STRONG >=0.65   predicted 69.2%   actual ~68.9%
+  MODERATE        predicted 55.6%   actual ~55.7%
+  WEAK            predicted 50.0%   actual ~49.9%
 ```
 
-A **negative** spread and a **negative** correlation are the correct, expected
-output. They mean high-scoring zones hold *less* often than low-scoring ones.
-That is the finding, explained in [`13-SR-REPORT.md`](../13-SR-REPORT.md).
+To see the **old, falsified** model instead — the one
+[`13-SR-REPORT.md`](../13-SR-REPORT.md) is about — add `MODEL=composite_v1`:
 
-If you see something very different, something changed in the code — that is
-worth telling me about.
+```bash
+make sr-report HIST=~/Downloads/goldai_history MODEL=composite_v1
+```
+
+That one gives a **negative** correlation of about `-0.107`, which is the
+correct expected output for it: high-scoring zones held *less* often. It is kept
+only so that report stays reproducible.
+
+If you see something very different from either, something changed in the code —
+that is worth telling me about.
+
+## Checking the calibration yourself
+
+The V2 score is a fitted number, so the honest test is whether it holds up on
+data it was never fitted to:
+
+```bash
+make sr-calibrate HIST=~/Downloads/goldai_history
+```
+
+This fits on the first 70 % of the history and tests on the last 30 %. Look at
+the **OUT-OF-SAMPLE** block: predicted and actual should agree to about a
+percentage point. It ends by printing the calibration as code and telling you
+whether what is shipped still matches what it just measured.
 
 ---
 
@@ -133,9 +155,9 @@ spreadsheet:
 make sr-report HIST=~/Downloads/goldai_history DUMP=approaches.csv
 ```
 
-That writes ~57,000 rows with the score, each of the five score components, the
-zone bounds and the outcome. This is how §1 and §2 of the report were produced,
-so you can check any table in it yourself.
+That writes ~95,000 rows with the score, the raw touch count, each of the five
+diagnostic components, the zone bounds and the outcome. This is how the tables
+in both reports were produced, so you can check any of them yourself.
 
 ---
 

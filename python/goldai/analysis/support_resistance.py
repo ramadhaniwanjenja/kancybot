@@ -30,6 +30,13 @@ import statistics
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from goldai.analysis.sr_scoring import (
+    FRESHNESS_V2,
+    FreshnessCalibration,
+    ScoringModel,
+    score_composite_v1,
+    score_freshness,
+)
 from goldai.core.indicators import Candlestick
 from goldai.core.structure import PivotKind
 
@@ -102,6 +109,24 @@ class SRParams:
     approach_atr: float = 0.50
     min_touches: int = 2
     min_publish_score: float = 0.30
+    """V1 publish filter (§4.5). "One touch is not a level, it is a turning
+    point" — a reasonable prior that the data then contradicted."""
+
+    v2_min_touches: int = 1
+    v2_min_publish_score: float = 0.53
+    """V2 publish filter, and the direct consequence of inverting SR-2.
+
+    Under V1, ``min_touches = 2`` suppressed single-touch zones. Under V2 those
+    are the **strongest** zones (68-69 % hold), so the old rule hid exactly what
+    the engine is now for — and silently: the §6.3 filter vetoed nothing at all
+    until this was fixed, because every STRONG zone was unpublished.
+
+    ``v2_min_publish_score`` sits just above the 5+-touch bin (0.500), so the
+    zones suppressed are the ones measured at a coin flip. That is SR-10's
+    intent — "do not present insignificant levels as major market zones" —
+    applied to what the data actually says is insignificant.
+    """
+
     confirm_atr_distance: float = 1.50
 
     reaction_window_bars: int = 20
@@ -113,8 +138,30 @@ class SRParams:
     like everything else here; §7 is what decides whether any of it is kept.
     """
 
+    scoring: ScoringModel = ScoringModel.FRESHNESS_V2
+    """Which scorer produces ``ScoreBreakdown.total``.
+
+    Defaults to V2 per the owner's decision on ``13-SR-REPORT.md`` §5.3
+    (option A). Pass ``COMPOSITE_V1`` to reproduce that report; it is frozen and
+    falsified, and is not a supported production setting.
+    """
+
+    calibration: FreshnessCalibration = FRESHNESS_V2
+    """The measured touch-count-to-hold-rate mapping used by V2."""
+
     strong_threshold: float = 0.70
     moderate_threshold: float = 0.45
+    """V1 band cut-offs on an index with no units. Kept for the frozen model."""
+
+    v2_strong_threshold: float = 0.65
+    v2_moderate_threshold: float = 0.53
+    """V2 band cut-offs, in **hold-probability** units.
+
+    These are not invented: they sit between the measured bins, so STRONG means
+    "the 1-touch population", MODERATE the 2-4 population and WEAK the 5+
+    population. A band now states a claim that can be checked — "STRONG zones
+    hold about 69 % of the time" — rather than naming a position on an index.
+    """
 
     w_touch_count: float = 0.25
     w_reaction_quality: float = 0.30
@@ -150,6 +197,14 @@ class SRParams:
             raise ValueError("score weights must sum to a positive number")
         if not 0.0 <= self.moderate_threshold <= self.strong_threshold <= 1.0:
             raise ValueError("thresholds must satisfy 0 <= moderate <= strong <= 1")
+        if not 0.0 <= self.v2_strong_threshold <= 1.0:
+            raise ValueError("v2_strong_threshold must be a probability")
+        if not 0.0 <= self.v2_moderate_threshold <= self.v2_strong_threshold:
+            raise ValueError("v2 thresholds must satisfy 0 <= moderate <= strong")
+        if self.v2_min_touches < 1:
+            raise ValueError("v2_min_touches must be at least 1")
+        if not 0.0 <= self.v2_min_publish_score <= 1.0:
+            raise ValueError("v2_min_publish_score must be a probability")
 
     @property
     def weight_sum(self) -> float:
@@ -225,9 +280,17 @@ class ScoreBreakdown:
 
     total: float
     band: StrengthBand
+    model: ScoringModel = ScoringModel.FRESHNESS_V2
+    """Which scorer produced ``total``.
+
+    Stored because the components below are score *inputs* under V1 and
+    *diagnostics* under V2 — a reader of a saved breakdown cannot otherwise tell
+    which, and would mis-read the numbers.
+    """
 
     def as_dict(self) -> dict[str, float | str]:
         return {
+            "model": self.model.value,
             "c1_touch_count": self.touch_count,
             "c2_reaction_quality": self.reaction_quality,
             "c3_timeframe": self.timeframe,
@@ -640,10 +703,19 @@ class SupportResistanceEngine:
         ]
 
         if len(kept) > params.max_zones:
-            scored = sorted(
-                kept, key=lambda z: self._score(z).total, reverse=True
-            )
-            kept = scored[: params.max_zones]
+            # Keep the most RECENTLY ACTIVE zones, not the highest-scoring ones.
+            #
+            # Score-based pruning was the first implementation and it is wrong:
+            # it lets the scoring model decide which zones exist, so switching
+            # models silently changes the zone population and no two models can
+            # be compared on the same data. It also makes a bookkeeping bound
+            # into an analysis judgement.
+            #
+            # Recency is model-independent and defensible on its own terms: a
+            # zone price has not been near for thousands of bars is the one
+            # least likely to matter on the next bar.
+            kept.sort(key=lambda z: z.last_active, reverse=True)
+            kept = kept[: params.max_zones]
 
         if len(kept) != before:
             self.pruned_count += before - len(kept)
@@ -654,6 +726,13 @@ class SupportResistanceEngine:
     # ---------------------------------------------------------------- scoring
 
     def _score(self, zone: _LiveZone) -> ScoreBreakdown:
+        """Score a zone, storing every component regardless of model (SR-13).
+
+        The components are computed either way. Under V2 they are *diagnostics*
+        rather than score inputs — keeping them is what lets a future candidate
+        feature be tested against recorded data instead of re-run from scratch,
+        and it is how ``14-SR-FRESHNESS-REPORT.md`` §2 ruled four of them out.
+        """
         params = self.params
 
         # C1 — touch count, saturating. A zone touched 20 times is not four
@@ -666,7 +745,9 @@ class SupportResistanceEngine:
         qualities = [t.quality for t in zone.touches if t.quality is not None]
         c2 = statistics.fmean(qualities) if qualities else 0.0
 
-        # C3 — timeframe weight (§4.2). Hypothesis, tested in §7.3.
+        # C3 — timeframe weight (§4.2). Measured to be a composition artefact
+        # once touch count is controlled for (14-SR-FRESHNESS-REPORT.md §2.3),
+        # so V2 does not use it.
         c3 = TIMEFRAME_WEIGHTS[self.timeframe]
 
         # C4 — recency, exponential decay.
@@ -676,21 +757,37 @@ class SupportResistanceEngine:
         )
         c4 = math.exp(-max(0, self._index - last) / params.recency_halflife_bars)
 
-        # C5 — maturity. Pulls against C4 deliberately (§4.1).
+        # C5 — maturity. Flat within every touch bucket when measured, i.e. it
+        # was a proxy for C1 rather than independent information.
         span = self._index - zone.formed_at_index
         c5 = min(max(0, span) / params.maturity_saturation_bars, 1.0)
 
-        total = (
-            params.w_touch_count * c1
-            + params.w_reaction_quality * c2
-            + params.w_timeframe * c3
-            + params.w_recency * c4
-            + params.w_maturity * c5
-        ) / params.weight_sum
+        if params.scoring is ScoringModel.FRESHNESS_V2:
+            total = score_freshness(len(zone.touches), params.calibration)
+            strong, moderate = (
+                params.v2_strong_threshold,
+                params.v2_moderate_threshold,
+            )
+        else:
+            total = score_composite_v1(
+                touch_count=c1,
+                reaction_quality=c2,
+                timeframe=c3,
+                recency=c4,
+                maturity=c5,
+                weights={
+                    "touch_count": params.w_touch_count,
+                    "reaction_quality": params.w_reaction_quality,
+                    "timeframe": params.w_timeframe,
+                    "recency": params.w_recency,
+                    "maturity": params.w_maturity,
+                },
+            )
+            strong, moderate = params.strong_threshold, params.moderate_threshold
 
-        if total >= params.strong_threshold:
+        if total >= strong:
             band = StrengthBand.STRONG
-        elif total >= params.moderate_threshold:
+        elif total >= moderate:
             band = StrengthBand.MODERATE
         else:
             band = StrengthBand.WEAK
@@ -703,6 +800,7 @@ class SupportResistanceEngine:
             maturity=c5,
             total=total,
             band=band,
+            model=params.scoring,
         )
 
     # ----------------------------------------------------------------- output
@@ -725,9 +823,22 @@ class SupportResistanceEngine:
         )
 
     def _is_published(self, zone: Zone) -> bool:
+        """§4.5 suppression, with thresholds matched to the scoring model.
+
+        The two models disagree about which zones are worth showing, because
+        they disagree about which are strong. Sharing one threshold would mean
+        one of them is always wrong.
+        """
+        params = self.params
+        if params.scoring is ScoringModel.FRESHNESS_V2:
+            minimum_touches = params.v2_min_touches
+            minimum_score = params.v2_min_publish_score
+        else:
+            minimum_touches = params.min_touches
+            minimum_score = params.min_publish_score
         return (
-            zone.touch_count >= self.params.min_touches
-            and zone.score.total >= self.params.min_publish_score
+            zone.touch_count >= minimum_touches
+            and zone.score.total >= minimum_score
         )
 
     def zones_near(

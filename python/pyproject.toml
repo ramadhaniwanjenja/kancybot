@@ -47,6 +47,7 @@ dev = [
 goldai-ingest-specs = "goldai.cli.ingest_specs:main"
 goldai-ingest-history = "goldai.cli.ingest_history:main"
 goldai-sr-report = "goldai.cli.sr_report:main"
+goldai-sr-calibrate = "goldai.cli.sr_calibrate:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

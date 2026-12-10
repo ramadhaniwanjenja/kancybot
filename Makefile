@@ -16,7 +16,8 @@ TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test test-unit test-property lint types check ingest-specs \
-        ingest-history real-report demo-report test-baseline sr-report clean
+        ingest-history real-report demo-report test-baseline sr-report \
+        sr-calibrate clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -87,7 +88,8 @@ ingest-history:  ## Validate an exported history folder and report quality (+ATR
 # lowest score bucket and the test would otherwise have nothing to compare
 # against. Takes ~8 minutes over M5/M15/H1/H4 for four symbols.
 TF ?= M5,M15,H1,H4
-sr-report:  ## Validate whether S/R zone scores predict reactions (docs/13-SR-REPORT.md)
+MODEL ?= freshness_v2
+sr-report:  ## Validate whether S/R zone scores predict reactions (docs/14-SR-FRESHNESS-REPORT.md)
 	@test -n "$(HIST)" || { \
 		echo "usage: make sr-report HIST=path/to/goldai_history [TF=M5,M15,H1,H4]"; \
 		echo; \
@@ -95,8 +97,17 @@ sr-report:  ## Validate whether S/R zone scores predict reactions (docs/13-SR-RE
 		echo "in MetaTrader 5; see docs/operations/running-historyexport.md."; \
 		exit 1; }
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-sr-report "$(abspath $(HIST))" \
-		--timeframes $(TF) --include-unpublished \
+		--timeframes $(TF) --include-unpublished --model $(MODEL) \
 		$(if $(DUMP),--dump "$(abspath $(DUMP))",)
+
+# Usage:  make sr-calibrate HIST=path/to/goldai_history [SPLIT=0.3]
+SPLIT ?= 0.3
+sr-calibrate:  ## Re-fit the freshness scorer in-sample and test it out-of-sample
+	@test -n "$(HIST)" || { \
+		echo "usage: make sr-calibrate HIST=path/to/goldai_history [SPLIT=0.3]"; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-sr-calibrate "$(abspath $(HIST))" \
+		--split $(SPLIT) --timeframes $(TF)
 
 real-report:  ## Feasibility report against the committed REAL broker fixture
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-ingest-specs \

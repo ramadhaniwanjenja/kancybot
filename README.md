@@ -4,7 +4,7 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: PHASE 4 complete — S/R scoring measured, result NEGATIVE.**
+> **Project status: PHASE 4 CLOSED — scoring falsified, then replaced and validated.**
 >
 > Phases 0 and 1 are complete: research, architecture, measured broker specifications and
 > **617,725 bars** of validated history, with all risk thresholds derived and approved.
@@ -18,20 +18,23 @@ control surface for **Linux and Windows**.
 > [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md).
 > **This strategy must not be deployed.**
 >
-> Phase 4 is **complete, also with a negative result**: the support/resistance strength
-> score does not predict price reactions — it predicts them *backwards*. Over
-> **57,301 measured approaches**, zones scored STRONG held 49.7 % of the time while
-> zones scored WEAK held 62.8 %. The cause is that the SRS's premise is inverted: a
-> **fresh, untested level holds 69.0 %** of the time and a level with five or more
-> touches holds 49.9 %, consistently on every timeframe. Full accounting in
-> [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md).
-> The score is **suspended, not inverted** — reversing an approved requirement is the
-> owner's decision. **552 tests passing.**
+> Phase 4 ran in two halves. First the support/resistance strength score was measured
+> and **falsified** — it predicted reactions *backwards*, with STRONG zones holding
+> 49.7 % and WEAK zones 62.8 % ([`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md)).
+> The cause was that the SRS's premise is inverted: a **fresh, untested level holds
+> ~69 %** while one with five or more touches holds ~50 %.
 >
-> Outstanding:
-> - **A decision on S/R scoring** — [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md) §5.3,
->   options A/B/C. Blocks S/R-based confirmation only.
-> - Approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates Phase 5.
+> With that decision taken, the score was **replaced by a calibrated hold probability**
+> and validated out-of-sample: **0.4 % calibration error**, AUC 0.550 versus the old
+> model's 0.440, and an **+18.6 pp** fresh-minus-stale gap that holds on all four
+> instruments ([`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md)).
+> A zone's score is now literally "how often zones like this held". **616 tests passing.**
+>
+> Honest limits: the edge is small, the momentum strategy still loses money with the
+> new filter applied, and nothing has left demo.
+>
+> Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md),
+> which gates Phase 5.
 
 ## Platforms
 
@@ -116,6 +119,7 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/11-BACKTEST-REPORT.md`](docs/11-BACKTEST-REPORT.md) | **Momentum backtest — NEGATIVE result.** Why cost beats the edge, and what to do about it |
 | [`docs/12-MODULE-ARCHITECTURE.md`](docs/12-MODULE-ARCHITECTURE.md) | **The three independent modules** — scalping, ICC swing, news — and their isolation |
 | [`docs/13-SR-REPORT.md`](docs/13-SR-REPORT.md) | **S/R scoring — NEGATIVE result.** The score predicts reactions backwards, and the freshness effect that does work |
+| [`docs/14-SR-FRESHNESS-REPORT.md`](docs/14-SR-FRESHNESS-REPORT.md) | **The replacement, validated.** A score that is a measured hold probability — calibration, out-of-sample test, and what it is still not |
 | [`docs/specs/momentum-spec.md`](docs/specs/momentum-spec.md) | Momentum technical specification, written before the code |
 | [`docs/specs/support-resistance-spec.md`](docs/specs/support-resistance-spec.md) | S/R technical specification, written before the code — with its falsifiable claim, and the outcome |
 | [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools, testing each phase, and [reproducing the S/R report](docs/operations/running-sr-report.md) |
@@ -171,19 +175,27 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
    was close. Nasdaq and bitcoin ICC would be fundable at ~$105–110; gold needs **$383**.
 
 9. **Much-tested support/resistance levels are the WEAK ones.** The SRS ranks levels by repeated
-   reactions (SR-2, SR-5). Measured over **57,301 approaches**, that is backwards: a fresh untested
-   level holds **69.0 %** of the time, a level with five or more touches **49.9 %** — a ~19 point
-   gap that reproduces on M5, M15, H1 and H4 independently and survives six robustness variants.
-   Each test appears to consume the liquidity that made the level work. → The composite score is
-   **suspended, not inverted**, because reversing SR-2/SR-5 is your decision, not mine. Options in
-   `13-SR-REPORT.md` §5.3. Caveat stated there too: a 69 % hold rate is **not** a 69 % win rate, and
-   turning it into expectancy needs its own backtest.
+   reactions (SR-2, SR-5). Measured over **95,293 approaches**, that is backwards: a fresh untested
+   level holds **~69 %** of the time, a level with five or more touches **~50 %** — a ~19 point gap
+   that reproduces on M5, M15, H1 and H4 independently, on all four instruments, and survives six
+   robustness variants. Each test appears to consume the liquidity that made the level work.
+   → SR-2/SR-4/SR-5/SR-10 amended with your approval (ADR-015); the score is now a **calibrated
+   hold probability** validated out-of-sample at 0.4 % calibration error. Caveat: a 69 % hold rate
+   is **not** a 69 % win rate — applied as an entry filter it improves the momentum baseline by
+   ~3 pp, and those trades still lose money.
 
 10. **Transparent scoring is what made that finding possible.** SR-13 forced every score to be
     stored as five named components rather than one number. That is the only reason the report can
     say *which* component is broken (C1 and C5 inverted; C2 saturated and confounded with age; C3
     contributes exactly zero within a timeframe) and therefore why re-weighting cannot rescue it.
     A single opaque score would have produced "it does not work" with no explanation.
+
+11. **One of my own findings was Simpson's paradox, and I caught it by controlling for a
+    confounder.** `13-SR-REPORT.md` §3 reported that higher timeframes react more often (M5 52.2 %
+    → H4 54.7 %). Within each touch-count bucket that ordering **vanishes and mildly reverses**:
+    H4 only looked better because 23.5 % of its approaches were to fresh zones versus M5's 7.7 %.
+    → SR-6's timeframe weighting is **withdrawn**, not merely reduced. The correction is recorded
+    in both reports rather than edited away.
 
 ---
 

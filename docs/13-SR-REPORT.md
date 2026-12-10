@@ -1,6 +1,27 @@
 # Support & Resistance Validation Report — Phase 4
 
-Version 1.0 · 2026-12-10 · **Measured**, not estimated
+Version 1.1 · 2026-12-10 · **Measured**, not estimated
+
+> ## ⚠️ Two findings in this report were later corrected
+>
+> [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md) §2 supersedes two
+> things below. They are left in place rather than edited, so the correction is
+> visible:
+>
+> 1. **§3's timeframe conclusion is wrong.** "Direction confirmed, magnitude
+>    small" does not survive controlling for touch count — the ordering vanishes
+>    and mildly reverses. The pooled effect was Simpson's paradox. SR-6's
+>    timeframe weighting has **no** support, not merely weak support.
+> 2. **The approach counts are superseded.** Zone pruning was coupled to the
+>    scoring model (it kept the highest-*scoring* zones), so the model decided
+>    which zones existed. Pruning now keeps the most recently *active* zones.
+>    Re-run, V1 gives **95,293** resolved approaches rather than 57,301 — mean
+>    spread −10.5 pp, mean correlation −0.107. **The conclusion is unchanged and
+>    marginally stronger.**
+>
+> The owner chose **option A** from §5.3. The replacement scorer is implemented,
+> calibrated and validated out-of-sample in
+> [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md).
 
 Answers the question `docs/specs/support-resistance-spec.md` §7 committed to in
 advance. Reproduce with:
@@ -281,7 +302,11 @@ score:
 - `StrengthBand` stays in the code but must be read as "what the §4 formula
   says", not as a claim about the market.
 
-### 5.3 The options
+### 5.3 The options — **owner chose A**
+
+> ✅ **Resolved 2026-12-10: option A.** Implemented and validated in
+> [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md). The amendments to
+> SR-2/SR-4/SR-5/SR-6/SR-10 are listed there in §7.
 
 | | Option | What it means |
 |---|---|---|

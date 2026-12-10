@@ -377,6 +377,61 @@ negative result is reported rather than tuned away.
 
 ---
 
+## ADR-015 · 2026-12-10 · Accepted (owner decision — option A)
+
+**Title:** The S/R score becomes a calibrated hold probability keyed on level freshness.
+
+**Context:** ADR-014 suspended the §4 composite after it measured as actively misleading. The owner
+chose **option A** from [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3: replace the score with a freshness
+measure, accepting that this reverses approved requirements SR-2 and SR-5.
+
+**Decision:**
+
+1. **The score is a measured hold rate, not an index.** Three bins, fitted on the first 70 % of each
+   series: 1 touch → **0.692**, 2-4 touches → **0.556**, 5+ touches → **0.500**. A zone scoring 0.692
+   means "approaches to zones like this held 69.2 % of the time in the calibration sample".
+2. **One feature, not five.** Age, timeframe, reaction quality, recency and zone kind were each
+   cross-tabulated *within* touch-count buckets and all measured flat. Keeping them would be
+   decoration, which SR-13 forbids.
+3. **V1 is frozen, not deleted** — `ScoringModel.COMPOSITE_V1` still reproduces ADR-014's report.
+4. **Requirements SR-2, SR-4, SR-5, SR-6 and SR-10 are amended**, listed in
+   [`14-SR-FRESHNESS-REPORT.md`](14-SR-FRESHNESS-REPORT.md) §7. SR-6 is **withdrawn** outright.
+5. **The §6.3 confirmation filter is available but OFF by default**, and not enabled in the live EA.
+
+**Validation (out-of-sample, 29,450 held-out approaches):** calibration error **0.4 %**, AUC
+**0.550** versus V1's **0.440**, Brier 0.2456 versus 0.3298, hold rate falling monotonically with a
+**+18.6 pp** fresh-minus-stale gap. Per instrument the gap is +18.5 to +19.4 pp across four asset
+classes.
+
+**Why only one feature, when more usually scores better:** because the others measured as proxies.
+Within the 1-touch bucket, age bands give 68.9 / 71.2 / 70.9 %; within 5+, 49.6 / 50.3 / 49.9 %. A
+component that does not move the outcome within a stratum is restating the stratum.
+
+**Two corrections this forced, both recorded rather than silently applied:**
+
+- **SR-6's timeframe effect was Simpson's paradox.** ADR-014's report concluded "right direction,
+  wrong magnitude". Controlling for touch count, the ordering vanishes and mildly reverses; H4 only
+  looked better because 23.5 % of its approaches were to fresh zones versus M5's 7.7 %.
+- **Zone pruning was coupled to the scoring model** — it kept the highest-*scoring* zones, so the
+  model decided which zones existed and no two models were comparable. It now keeps the most recently
+  *active* zones, which is model-independent.
+
+**A bug this caused, worth recording because it was nearly invisible:** inverting SR-2 broke SR-10.
+`min_touches = 2` suppressed single-touch zones, which are now the strongest, so the §6.3 filter
+vetoed **zero** entries across the whole dataset. Without a veto counter it would have been written
+up as "the filter does not help". The publish rule is now model-specific.
+
+**Consequences:**
+
+- Closes conflict **C-15**; Phase 4 closes.
+- The filter shows a small, *consistent* effect on the frozen momentum baseline: +3.0 pp win rate
+  in-sample and +2.9 pp out-of-sample, +$0.57 per trade. **Not statistically established** — the
+  intervals overlap — and the allowed trades still lose money. A 3.0 ATR variant looked better
+  in-sample and went negative out-of-sample, which is why the default stays 1.5.
+- Nothing changes in the live EA, and nothing leaves demo without explicit approval.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:
@@ -384,5 +439,4 @@ negative result is reported rather than tuned away.
 - **Approval of [`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)** — gates Phase 5 only.
 - **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
   Phase 1 spec dump answers the factual half of all of them.
-- **S/R scoring replacement** — [`13-SR-REPORT.md`](13-SR-REPORT.md) §5.3, options A/B/C. Blocks
-  S/R-based signal confirmation only; does not block Phase 5.
+- ~~**S/R scoring replacement**~~ — ✅ resolved: owner chose option A (ADR-015).
