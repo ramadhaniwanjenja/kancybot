@@ -18,8 +18,6 @@
 #ifndef GOLDAI_CONFIG_MQH
 #define GOLDAI_CONFIG_MQH
 
-#property strict
-
 //+------------------------------------------------------------------+
 //| Version — bumped whenever a default changes, so a running EA can |
 //| be matched against the configuration it was tested under.        |
@@ -65,6 +63,13 @@ input double InpMaxPortfolioRiskPct   = 25.0;         // Max open risk across al
 //| A limit that only sees realized P/L lets an open basket blow     |
 //| straight past it.                                                |
 //+------------------------------------------------------------------+
+//--- The basket profit target is DERIVED from measured round-trip cost rather
+//--- than set as a fixed dollar figure, because the same dollar means something
+//--- different on each of the four instruments: a 5-position basket must clear
+//--- 0.8x ATR on nasdaq but 2.9x on oil just to break even
+//--- (docs/10-DATA-REPORT.md §5.3). Deriving it from live spread also widens the
+//--- target automatically when conditions deteriorate.
+input double InpBasketTargetCostMult  = 2.0;          // Basket target = this x round-trip cost
 input double InpMaxBasketLossPercent  = 20.0;         // Max basket loss, % of equity (RM-5)
 input double InpDailyMaxLossPercent   = 20.0;         // Max daily loss, % of equity (RM-6)
 input int    InpMaxConsecLosingBaskets= 3;            // Max consecutive losing baskets (RM-8)
@@ -176,6 +181,7 @@ struct GoldAiConfig
    double   max_portfolio_risk_percent;
 
    // Loss limits
+   double   basket_target_cost_multiple;
    double   max_basket_loss_percent;
    double   daily_max_loss_percent;
    int      max_consecutive_losing_baskets;
@@ -226,6 +232,7 @@ void ConfigLoad(GoldAiConfig &cfg)
    cfg.max_symbol_risk_percent        = InpMaxSymbolRiskPercent;
    cfg.max_portfolio_risk_percent     = InpMaxPortfolioRiskPct;
 
+   cfg.basket_target_cost_multiple    = InpBasketTargetCostMult;
    cfg.max_basket_loss_percent        = InpMaxBasketLossPercent;
    cfg.daily_max_loss_percent         = InpDailyMaxLossPercent;
    cfg.max_consecutive_losing_baskets = InpMaxConsecLosingBaskets;
@@ -288,6 +295,10 @@ string ConfigValidate(const GoldAiConfig &cfg)
 
    if(cfg.spread_multiple_floor <= 0.0)
       problems += "spread_multiple_floor must be positive; ";
+
+   if(cfg.basket_target_cost_multiple <= 1.0)
+      problems += "basket_target_cost_multiple must exceed 1.0 - a target at or below "
+                  "round-trip cost can never be profitable; ";
 
    if(cfg.signal_ttl_seconds <= 0)
       problems += "signal_ttl_seconds must be positive - signals must expire; ";
@@ -365,6 +376,27 @@ bool ConfigIsExecutableStrategy(const string strategy)
       if(p != "" && p == strategy) return true;
    }
    return false;
+}
+
+//+------------------------------------------------------------------+
+//| Maximum characters of a signal id that can survive in an order   |
+//| comment.                                                         |
+//|                                                                  |
+//| MT5 truncates MqlTradeRequest.comment — commonly to 31 characters|
+//| and shorter on some servers. A UUID is 36, so storing one whole  |
+//| would be silently cut and duplicate detection, which searches    |
+//| the comment for the id, would stop matching (EX-6, F-7).         |
+//|                                                                  |
+//| So a fixed-length TAG is written instead, and the same tag is    |
+//| what duplicate detection searches for. The full id always goes   |
+//| to the journal, so traceability is not lost.                     |
+//+------------------------------------------------------------------+
+#define GOLDAI_SIGNAL_TAG_LEN 24
+
+string ConfigSignalTag(const string signal_id)
+{
+   if(StringLen(signal_id) <= GOLDAI_SIGNAL_TAG_LEN) return signal_id;
+   return StringSubstr(signal_id, 0, GOLDAI_SIGNAL_TAG_LEN);
 }
 
 //+------------------------------------------------------------------+

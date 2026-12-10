@@ -124,6 +124,18 @@ class RiskConfig:
     max_symbol_risk_percent: float = 20.0
     max_portfolio_risk_percent: float = 25.0  # correlation-derived, §6
 
+    # --- Basket exits ---
+    basket_target_cost_multiple: float = 2.0
+    """Basket profit target as a multiple of measured round-trip cost.
+
+    Derived rather than fixed in dollars, because the same dollar means
+    something different on each instrument: a 5-position basket must clear
+    0.8x ATR of cost on nasdaq but 2.9x on oil just to break even
+    (``docs/10-DATA-REPORT.md`` §5.3). Deriving it from live spread also widens
+    the target automatically when conditions deteriorate, instead of quietly
+    becoming unreachable.
+    """
+
     # --- Loss limits ---
     max_basket_loss_percent: float = 20.0  # RM-5
     daily_max_loss_percent: float = 20.0  # RM-6, realized + floating
@@ -196,6 +208,11 @@ class RiskConfig:
             problems.append("max_combined_volume must be positive")
         if self.stop_atr_multiple <= 0.0:
             problems.append("stop_atr_multiple must be positive")
+        if self.basket_target_cost_multiple <= 1.0:
+            problems.append(
+                "basket_target_cost_multiple must exceed 1.0 — a target at or below "
+                "round-trip cost can never be profitable"
+            )
         return problems
 
 

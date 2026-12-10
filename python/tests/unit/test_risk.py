@@ -680,6 +680,8 @@ class TestConfigValidation:
             ({"max_positions": 0}, "at least 1"),
             ({"max_combined_volume": 0.0}, "must be positive"),
             ({"stop_atr_multiple": -1.0}, "must be positive"),
+            ({"basket_target_cost_multiple": 1.0}, "round-trip cost"),
+            ({"basket_target_cost_multiple": 0.5}, "round-trip cost"),
         ],
     )
     def test_invalid_config_is_detected(

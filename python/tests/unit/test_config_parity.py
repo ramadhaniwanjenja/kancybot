@@ -92,6 +92,7 @@ class TestNumericParity:
             ("InpMaxBasketRiskPercent", "max_basket_risk_percent"),
             ("InpMaxSymbolRiskPercent", "max_symbol_risk_percent"),
             ("InpMaxPortfolioRiskPct", "max_portfolio_risk_percent"),
+            ("InpBasketTargetCostMult", "basket_target_cost_multiple"),
             ("InpMaxBasketLossPercent", "max_basket_loss_percent"),
             ("InpDailyMaxLossPercent", "daily_max_loss_percent"),
         ],
@@ -269,6 +270,7 @@ class TestValidationLogicParity:
             "max_positions < 1",
             "max_combined_volume <= 0.0",
             "stop_atr_multiple <= 0.0",
+            "basket_target_cost_multiple <= 1.0",
         ):
             assert fragment in validator, (
                 f"ConfigValidate() is missing the check {fragment!r}, which "

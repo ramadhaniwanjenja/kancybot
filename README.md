@@ -4,16 +4,17 @@ Automated multi-asset trading system for MetaTrader 5 — **gold, oil, bitcoin a
 MQL5 execution engine, a Python analysis layer, a database of record, a secure backend API, and a
 control surface for **Linux and Windows**.
 
-> **Project status: PHASE 1 — broker ground truth & skeleton.**
+> **Project status: PHASE 2 — execution engine & risk controls, awaiting verification.**
 >
-> Phase 0 (research, architecture, decisions) is complete. Phase 1 measurement is **done**:
-> real broker specifications and **617,725 bars** of history ingested and validated, with
-> volatility, spread, carry and correlation measured and the risk thresholds derived.
-> See [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) and
-> [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md). 140 tests passing.
+> Phases 0 and 1 are complete: research, architecture, measured broker specifications and
+> **617,725 bars** of validated history, with all risk thresholds derived and approved.
 >
-> **Awaiting your sign-off on the derived thresholds** (`10-DATA-REPORT.md` §5.4), then Phase 2:
-> the MQL5 execution engine and `RiskGate`.
+> Phase 2 is **built**: the full MQL5 execution engine and risk gate, with the risk model
+> authored and tested in Python first (**292 tests**) and a mechanical parity test that
+> fails if the MQL5 and Python implementations ever drift apart.
+>
+> **Next: run the three Phase 2 test scripts** —
+> [`docs/operations/testing-phase-2.md`](docs/operations/testing-phase-2.md).
 >
 > Outstanding: approval of [the ICC research spec](docs/02-ICC-RESEARCH-SPEC.md), which gates
 > Phase 5 only.
@@ -98,7 +99,7 @@ Support & Resistance (§4.3) is infrastructure feeding 1, 2 and 4 — not a user
 | [`docs/08-INSTRUMENTS.md`](docs/08-INSTRUMENTS.md) | **The four instruments**, per-symbol feasibility, portfolio risk, the oil news gap |
 | [`docs/09-BROKER-SPEC-REPORT.md`](docs/09-BROKER-SPEC-REPORT.md) | **MEASURED broker specifications** — real contract specs, spreads, swap, margin, sessions. Supersedes all estimates. |
 | [`docs/10-DATA-REPORT.md`](docs/10-DATA-REPORT.md) | **MEASURED volatility, spread, correlation** from 617k bars, and the derived risk thresholds awaiting sign-off |
-| [`docs/operations/`](docs/operations/) | Step-by-step guides for running the MT5 tools |
+| [`docs/operations/`](docs/operations/) | **Step-by-step guides** for running the MT5 tools and testing each phase |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR log — every decision, why, and what was rejected |
 | [`docs/OPEN-QUESTIONS.md`](docs/OPEN-QUESTIONS.md) | All blocking questions resolved; ICC spec approval outstanding |
 | [`docs/research/transcripts/`](docs/research/transcripts/) | Provenance for the ICC research evidence base (transcripts kept local, not published) |

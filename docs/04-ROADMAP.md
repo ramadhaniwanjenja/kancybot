@@ -1,6 +1,6 @@
 # Phased Development Roadmap
 
-Version 0.3 · 2026-12-09 · **Phase 0 complete — Phase 1 in progress**
+Version 0.4 · 2026-12-10 · **Phase 1 complete — Phase 2 built, awaiting verification**
 
 Ordering follows your brief §10 and the SRS §11, reconciled. Where they differ, the SRS's own closing
 principle governs: *"Build a reliable, testable trading system first. Add AI learning only after the
@@ -100,21 +100,41 @@ arithmetic derived from those numbers* for your sign-off. Data quality report pa
 
 ---
 
-## Phase 2 — MQL5 execution engine & hard risk controls
+## Phase 2 — MQL5 execution engine & hard risk controls  ◀ WE ARE HERE
 
 **Goal:** the part that owns the money, built and proven first, with no strategy in it at all.
 
-- `Config.mqh` — every parameter as an input; zero magic numbers.
-- `SpecLoader`, `OrderExecutor` (volume normalisation, SL/TP clamping to stops level, requote/reject
-  handling, retry with backoff), `BasketManager` (combined net P/L **including commission and swap**).
-- `RiskGate` — all of RM-1…RM-14. Written **before** any strategy exists so it cannot be bent to fit one.
-- `Reconciler`, `Journal`, `KillSwitch` (dual path), `SignalIntake` (HMAC + TTL).
-- A **manual/mock signal injector** so execution and risk can be tested without any strategy.
+| Component | Status |
+|---|---|
+| `goldai/core/risk.py` — authoritative risk model, RM-1…RM-14, 26 verdicts, fixed priority ordering | ✅ Done |
+| `Config.mqh` — every parameter an input, zero magic numbers, `ConfigValidate()` | ✅ Done |
+| **Mechanical MQL5↔Python parity test** — parses the real `.mqh`, verified to detect drift | ✅ Done |
+| `Journal.mqh` — append-only JSONL, retcode decoding, retryable classification | ✅ Done |
+| `SpecLoader.mqh` — EX-13, tick-value-derived sizing, volume normalisation, carry | ✅ Done |
+| `RiskGate.mqh` — all hard limits, reads only from the terminal | ✅ Done |
+| `OrderExecutor.mqh` — requote/reject handling, retry with backoff, mandatory server-side stops | ✅ Done |
+| `BasketManager.mqh` — combined net P/L **including commission and swap**, cost-derived targets | ✅ Done |
+| `Reconciler.mqh` — EX-15/16, protects unprotected positions, rebuilds daily counters | ✅ Done |
+| `KillSwitch.mqh` — dual path, one-way latch, survives restart | ✅ Done |
+| `SignalIntake.mqh` — HMAC-SHA256 built from RFC 2104, TTL, constant-time compare | ✅ Done |
+| `GoldAiTrader.mq5` — thin EA; risk runs before any network call | ✅ Done |
+| `RiskGateSelfTest.mq5` — ~71 in-terminal checks incl. RFC 4231 HMAC vector | ✅ Done |
+| `MockSignal.mq5` — manual injector, dry run by default | ✅ Done |
+| **Owner runs the three test scripts** | ⏳ **Needs you** — `docs/operations/testing-phase-2.md` |
+| Failure-injection suite (`05-RISKS-AND-TESTING.md` §3, 15 cases) | ⏳ After the scripts verify |
 
 **Exit gate:** every SRS §10 *execution test* and *risk test* passes on demo, including the
 adversarial set in `05-RISKS-AND-TESTING.md` §3 — Python killed, network cut, terminal restarted
 mid-basket, duplicate signals replayed, limits breached from every direction. **No strategy code
 exists yet and that is deliberate.**
+
+### Deliberately NOT in Phase 2
+
+- **No strategy.** Signals come from `MockSignal.mq5` only. Phase 3 adds momentum.
+- **No news blackout.** That is Phase 6. The EA logs a warning at startup saying so, rather than
+  letting the absence look like "no event due".
+- **No live trading.** The EA refuses to start on a live account unless explicitly authorised, and
+  refuses even then without a separate token.
 
 ---
 
