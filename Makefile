@@ -17,7 +17,7 @@ TESTENV  := PYTHONPATH= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 .DEFAULT_GOAL := help
 .PHONY: help setup test test-unit test-property lint types check ingest-specs \
         ingest-history real-report demo-report test-baseline sr-report \
-        sr-calibrate scalper-matrix clean
+        sr-calibrate scalper-matrix icc-report icc-parity clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -107,6 +107,20 @@ scalper-matrix:  ## Measure scalper v2: signal models x exit modes vs the frozen
 		exit 1; }
 	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-scalper-matrix "$(abspath $(HIST))" \
 		--specs "$(abspath $(SPECS))" $(if $(MAXBARS),--max-bars $(MAXBARS),)
+
+# Usage:  make icc-report HIST=path/to/goldai_history [CSV=signals.csv]
+icc-report:  ## Backtest the ICC signals in R multiples (docs/18-ICC-BACKTEST-REPORT.md)
+	@test -n "$(HIST)" || { echo "usage: make icc-report HIST=path/to/goldai_history [CSV=out.csv]"; exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-icc-report "$(abspath $(HIST))" \
+		$(if $(CSV),--csv "$(abspath $(CSV))",)
+
+# Usage:  make icc-parity HIST=path/to/goldai_history MT5CSV=.../MQL5/Files/goldai_icc_signals.csv
+icc-parity:  ## Check the GoldAiICC indicator matches the Python ICC engine
+	@test -n "$(HIST)" -a -n "$(MT5CSV)" || { \
+		echo "usage: make icc-parity HIST=path/to/goldai_history MT5CSV=path/to/goldai_icc_signals.csv"; \
+		echo; echo "Attach GoldAiICC to any XAUUSDm chart first: it writes that file to MQL5/Files."; \
+		exit 1; }
+	cd $(PKG) && PYTHONPATH= ../$(BIN)/goldai-icc-parity "$(abspath $(HIST))" "$(abspath $(MT5CSV))"
 
 # Usage:  make sr-calibrate HIST=path/to/goldai_history [SPLIT=0.3]
 SPLIT ?= 0.3

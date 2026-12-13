@@ -65,8 +65,11 @@ EDITOR="$TERMINAL_DIR/MetaEditor64.exe"
 
 if [ -f "$EDITOR" ] && command -v wine >/dev/null 2>&1; then
   echo "compiling with MetaEditor..."
-  for target in "Experts\\GoldAiTrader\\GoldAiTrader.mq5" \
-                "Indicators\\GoldAiTrader\\GoldAiKeyLevels.mq5"; do
+  targets=("Experts\\GoldAiTrader\\GoldAiTrader.mq5")
+  for f in "$REPO/mql5/Indicators/GoldAiTrader/"*.mq5; do
+    targets+=("Indicators\\GoldAiTrader\\$(basename "$f")")
+  done
+  for target in "${targets[@]}"; do
     LOG="$(mktemp)"
     (
       cd "$TERMINAL_DIR"
@@ -99,4 +102,4 @@ fi
 echo
 echo "Next: in MetaTrader, right-click the Navigator and choose Refresh,"
 echo "then drag GoldAiTrader (Expert Advisors) onto an XAUUSDm M1 chart,"
-echo "or GoldAiKeyLevels (Indicators > GoldAiTrader) onto any chart for manual trading."
+echo "or GoldAiKeyLevels / GoldAiICC (Indicators > GoldAiTrader) onto a chart for manual trading."

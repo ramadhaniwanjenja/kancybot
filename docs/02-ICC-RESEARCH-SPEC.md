@@ -1,7 +1,22 @@
 # ICC Strategy — Research & Technical Specification
 
-**Status:** DRAFT — awaiting user review. **No ICC code may be written until this document is approved.**
-Version 0.2 · Compiled 2026-12-09 · Updated with owner decisions 2026-12-09
+**Status:** ✅ **APPROVED by the owner 2026-12-13** (v0.3). Implemented in
+`python/goldai/analysis/icc.py` and `mql5/Indicators/GoldAiTrader/GoldAiICC.mq5`; measured in
+[`18-ICC-BACKTEST-REPORT.md`](18-ICC-BACKTEST-REPORT.md).
+Version 0.3 · Compiled 2026-12-09 · Owner decisions 2026-12-09 and 2026-12-13
+
+> **Approval decisions (2026-12-13, ADR-021):**
+> - All rule tables (§2–§6), the discretionary substitutions (§7) and the backtesting divergence (§8)
+>   are approved.
+> - **Timeframes:** 4H markup + 1H entry (SCI). The Daily trend is *shown*, not required; the
+>   backtest measures both.
+> - **Stops:** both placements are drawn and measured — SL tight (beyond the 1H correction extreme)
+>   and SL wide (beyond the latest 4H swing on the stop side).
+>   **Update (ADR-022):** the indicator now draws only SL wide by default, with targets at 1:2 and
+>   1:3 of its distance (owner request; report §3a). The tight stop is an input, off by default.
+> - **G-1 / G-2:** pivot strength N = 3 on every timeframe; a break is any candle-body **close**
+>   beyond the swing's body level (no extra buffer). Neither number is stated by SCI or Koddz; both
+>   are ours; the report (§4) shows the result does not hinge on N within 2–5.
 
 > **Owner decisions now in force** (see [`DECISIONS.md`](DECISIONS.md)):
 > - **ADR-005** — **SCI (`@tradesbysci`) is the methodology of record.** Koddz's variants are
@@ -80,6 +95,27 @@ downloaded and are stored in `docs/research/transcripts/` as the evidence base f
 | `K3` | How to Mark Up a Chart Using ICC (Beginner's Guide) | https://www.youtube.com/watch?v=It3RZnvx9dA | `KODDZ-how-to-mark-up-a-chart-icc.txt` |
 
 (Your 4th link was a duplicate of `K3` with a different tracking parameter.)
+
+### 1.2a Added 2026-12-13 — 13 more videos from the owner
+
+One SCI vlog (`S12`, trading content 04:00–17:44) and Koddz's 12-video trade-breakdown playlist
+(`K4`–`K15`; 8 gold, 2 EURUSD, 2 silver). File list:
+[`research/transcripts/README.md`](research/transcripts/README.md). A second SCI video
+(`Qnqxu4WfXsI`) could not be downloaded (YouTube rate limit) and is **not** reflected here.
+
+**What they add or sharpen** — none contradicts §2–§6:
+
+| Finding | Source | Effect on the rules |
+|---|---|---|
+| Koddz marks up on **D1 + 4H**, waits for indication *and* correction on 4H, and only drops to 1H to time the entry | `K6` 03:45, `K8` 02:12 | Confirms I-9/I-10 and C-8 |
+| The correction is over when the **1H breaks its own last lower high** (buys) — an ICC on the lower timeframe | `K6` 05:21, `K8` 04:54, `K11` | Confirms C-9; this is the entry trigger coded |
+| Entry = price **closes back over the key level** ("the black line") after the correction | `K2`, `K5` 01:07, `K7` 03:47 | Confirms E-1 |
+| SL below the **last higher low** (buys) / above the last lower high (sells); a wider stop at the *previous* swing survives messy wicks | `K5` 01:39, `K7` 03:47, `S12` 17:11 | Confirms E-9/E-10; motivates SL tight vs SL wide |
+| TP = **"where the indication stopped"**, or the next level of buyers/sellers | `K8` 07:06, `K10`, `K12`, `S12` 17:11 | Confirms E-12/E-13 |
+| Skip entries straight after **CPI/news** and on the **Monday gap** | `K7` 03:13, `K8` 03:15 | Confirms E-8; news filter still needs `CalendarExport.mq5` |
+| **Equal highs/lows** form a consolidation/no-trade zone; the break out of it is the indication | `K5` 00:01, `K9` | Confirms NTZ-1, D-4 |
+| Mistake he names: entering on the indication without waiting for the correction lost money | `K2` 01:39 | Confirms I-5 (hard rule) |
+| SCI: ~1 trade/week, avg hold ~2 days, R:R 1:3–1:4; he risks 10 %/trade | `S12` 12:33–14:54 | E-16/E-17. **His 10 % is not adopted** — see report §5 |
 
 ### 1.3 Sources deliberately NOT used
 
@@ -397,7 +433,7 @@ score whose components are individually logged (SRS §4.4).
 
 ---
 
-## 12. Approval checklist
+## 12. Approval checklist — ✅ all approved 2026-12-13
 
 - [x] **Q1** — Methodology of record → **SCI**, Koddz variants configurable (ADR-005)
 - [x] **Q2** — Entry timeframe → **4H markup + 1H entry**, 30M/15M as testable options (ADR-005)
@@ -407,16 +443,16 @@ score whose components are individually logged (SRS §4.4).
 
 Still needed from you before ICC code is written:
 
-- [ ] **You read §2–§6** and confirm the rule tables match your understanding of the method. These are
+- [x] **You read §2–§6** and confirm the rule tables match your understanding of the method. These are
       the rules that will be coded; an error here propagates into every signal.
-- [ ] **§7** — the discretionary substitutions are acceptable as *our* engineering decisions, clearly
+- [x] **§7** — the discretionary substitutions are acceptable as *our* engineering decisions, clearly
       labelled as not being SCI's methodology
-- [ ] **§8** — the deliberate divergence on backtesting (we backtest; SCI rejects it) is acceptable
-- [ ] **§10 G-1 / G-2** — you agree to review the pivot-strength and break-threshold calibration
+- [x] **§8** — the deliberate divergence on backtesting (we backtest; SCI rejects it) is acceptable
+- [x] **§10 G-1 / G-2** — you agree to review the pivot-strength and break-threshold calibration
       results before they are locked. These two numbers determine every level the engine draws, and
       neither is stated in any source; calibration against SCI's own charts is the only way to get
       them right.
-- [ ] Any `⚠ VISUAL` item you can confirm or correct from having watched the videos yourself
+- [ ] *(optional, ongoing)* Any `⚠ VISUAL` item you can confirm or correct from having watched the videos yourself
 
 **What "approved" unlocks:** Phase 5 — building the ICC analyzer, its state machine, and its
 signal/alert output. It does **not** unlock any ICC execution path; that remains closed under

@@ -51,6 +51,8 @@ goldai-sr-calibrate = "goldai.cli.sr_calibrate:main"
 goldai-scalper-matrix = "goldai.cli.scalper_matrix:main"
 goldai-api = "goldai.api.app:main"
 goldai-emergency-stop = "goldai.cli.emergency_stop:main"
+goldai-icc-report = "goldai.cli.icc_report:main"
+goldai-icc-parity = "goldai.cli.icc_parity:main"
 
 [tool.setuptools.package-data]
 "goldai.api" = ["static/*.html"]

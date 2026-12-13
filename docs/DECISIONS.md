@@ -716,11 +716,58 @@ explain itself costs an hour the first time and trust the second.
 
 ---
 
+## ADR-021 · 2026-12-13 · Accepted (owner approval)
+
+### ICC spec approved; ICC built as a chart indicator and measured
+
+**Context.** The owner chose manual trading from chart markup over automated scalping (all 12
+scalper configurations lost money, `15-SCALPER-V2-REPORT.md`), approved
+[`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md), and supplied 13 more SCI/Koddz videos.
+
+**Decisions (owner).**
+1. Spec approved in full: rules §2–§6, substitutions §7, backtesting divergence §8.
+2. 4H markup + 1H entry; the Daily trend is displayed, not required.
+3. Both stop placements are drawn and measured (SL tight on the 1H correction, SL wide on 4H).
+
+**Decisions (ours, labelled as such in code).** Pivot strength 3 on all timeframes (G-1); a break
+is a body close beyond the swing's body level (G-2); setups expire after 30 4H candles (G-3);
+entries only 07–21 UTC and not in the first 4 hours after the weekly open; stop buffer 0.1 × 1H
+ATR.
+
+**Result.** [`18-ICC-BACKTEST-REPORT.md`](18-ICC-BACKTEST-REPORT.md): 51 signals in 2026, ≈1 per
+week. SL tight −0.07R average; SL wide +0.18R (95 % range +0.00 to +0.35), positive in both
+halves but the best of four on a small sample. **Not a proven edge.** ADR-007 stands: ICC never
+executes.
+
+**Consequences.** `GoldAiICC.mq5` (indicator) and `goldai.analysis.icc` (engine) must stay in
+step: constants are checked by `test_icc.py`, behaviour by `make icc-parity`.
+
+---
+
+## ADR-022 · 2026-12-13 · Accepted (owner request)
+
+### ICC plans with a 1:2 / 1:3 target from the 4H-swing stop
+
+**Context.** The owner wants 1:2 or 1:3, not ~1:1. The videos hold to the next level for larger
+R:R (`KODDZ-eurusd-01`, `KODDZ-gold-06`).
+
+**Decision.** The indicator draws one stop (beyond the 4H swing) and targets at 1:2 and 1:3 of
+that distance. The tight 1H stop and TP2 become inputs, off by default. TP1 (the indication peak)
+stays as a grey "may stall here" line. This partly supersedes ADR-021 decision 3: both stops are
+still measured, but only the wide one is drawn by default.
+
+**Evidence.** [`18-ICC-BACKTEST-REPORT.md`](18-ICC-BACKTEST-REPORT.md) §3a: SL wide / 1:2 +0.50R
+(95 % range +0.08 to +0.92, 48 trades); 1:3 +0.39R; the tight stop loses at both. Chosen after
+seeing the data, about 16 variants deep, and it depends on holding for days. **Not a proven
+edge**; it needs 2027 data to confirm. ADR-007 stands.
+
+---
+
 ### Remaining open
 
 *None blocking.* All owner decisions are recorded. Outstanding items:
 
-- **Approval of [`02-ICC-RESEARCH-SPEC.md`](02-ICC-RESEARCH-SPEC.md)** — gates Phase 5 only.
+- ~~**Approval of the ICC spec**~~ — ✅ approved 2026-12-13 (ADR-021).
 - **Q19–Q23** in [`08-INSTRUMENTS.md`](08-INSTRUMENTS.md) §7 — proceeding on stated assumptions; the
   Phase 1 spec dump answers the factual half of all of them.
 - ~~**S/R scoring replacement**~~ — ✅ resolved: owner chose option A (ADR-015).
