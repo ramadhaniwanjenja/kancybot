@@ -27,11 +27,12 @@ echo "MQL5 : $MQL5"
 echo
 
 mkdir -p "$MQL5/Include/GoldAiTrader" "$MQL5/Experts/GoldAiTrader" \
-         "$MQL5/Scripts/GoldAiTrader"
+         "$MQL5/Scripts/GoldAiTrader" "$MQL5/Indicators/GoldAiTrader"
 
 cp -f "$REPO/mql5/Include/GoldAiTrader/"*.mqh "$MQL5/Include/GoldAiTrader/"
 cp -f "$REPO/mql5/Experts/GoldAiTrader/"*.mq5 "$MQL5/Experts/GoldAiTrader/"
 cp -f "$REPO/mql5/Scripts/GoldAiTrader/"*.mq5 "$MQL5/Scripts/GoldAiTrader/"
+cp -f "$REPO/mql5/Indicators/GoldAiTrader/"*.mq5 "$MQL5/Indicators/GoldAiTrader/"
 
 # Verify rather than assume. A silent partial copy is what caused this script
 # to exist in the first place.
@@ -44,12 +45,17 @@ for f in "$REPO/mql5/Experts/GoldAiTrader/"*.mq5; do
   cmp -s "$f" "$MQL5/Experts/GoldAiTrader/$(basename "$f")" \
     || { echo "MISMATCH: $(basename "$f")" >&2; fail=1; }
 done
+for f in "$REPO/mql5/Indicators/GoldAiTrader/"*.mq5; do
+  cmp -s "$f" "$MQL5/Indicators/GoldAiTrader/$(basename "$f")" \
+    || { echo "MISMATCH: $(basename "$f")" >&2; fail=1; }
+done
 [ "$fail" -eq 0 ] || { echo "copy verification FAILED" >&2; exit 1; }
 
 echo "copied and verified:"
 echo "  $(ls "$MQL5/Include/GoldAiTrader/"*.mqh | wc -l) headers"
 echo "  $(ls "$MQL5/Experts/GoldAiTrader/"*.mq5 | wc -l) expert(s)"
 echo "  $(ls "$MQL5/Scripts/GoldAiTrader/"*.mq5 | wc -l) script(s)"
+echo "  $(ls "$MQL5/Indicators/GoldAiTrader/"*.mq5 | wc -l) indicator(s)"
 echo
 
 # Compile, if MetaEditor is reachable. Not fatal if it is not — the owner can
@@ -59,18 +65,21 @@ EDITOR="$TERMINAL_DIR/MetaEditor64.exe"
 
 if [ -f "$EDITOR" ] && command -v wine >/dev/null 2>&1; then
   echo "compiling with MetaEditor..."
-  LOG="$(mktemp)"
-  (
-    cd "$TERMINAL_DIR"
-    WINEPREFIX="${WINEPREFIX:-$HOME/.mt5}" WINEDEBUG=-all \
-      wine MetaEditor64.exe \
-        /compile:"MQL5\\Experts\\GoldAiTrader\\GoldAiTrader.mq5" \
-        /log:"Z:${LOG//\//\\}" >/dev/null 2>&1 || true
-  )
-  RESULT="$(iconv -f UTF-16LE -t UTF-8 "$LOG" 2>/dev/null | grep -E '^Result' || true)"
-  iconv -f UTF-16LE -t UTF-8 "$LOG" 2>/dev/null | grep ': error' || true
-  rm -f "$LOG"
-  echo "  ${RESULT:-（no result line; compile in MetaEditor with F7)}"
+  for target in "Experts\\GoldAiTrader\\GoldAiTrader.mq5" \
+                "Indicators\\GoldAiTrader\\GoldAiKeyLevels.mq5"; do
+    LOG="$(mktemp)"
+    (
+      cd "$TERMINAL_DIR"
+      WINEPREFIX="${WINEPREFIX:-$HOME/.mt5}" WINEDEBUG=-all \
+        wine MetaEditor64.exe \
+          /compile:"MQL5\\$target" \
+          /log:"Z:${LOG//\//\\}" >/dev/null 2>&1 || true
+    )
+    RESULT="$(iconv -f UTF-16LE -t UTF-8 "$LOG" 2>/dev/null | grep -E '^Result' || true)"
+    iconv -f UTF-16LE -t UTF-8 "$LOG" 2>/dev/null | grep ': error' || true
+    rm -f "$LOG"
+    echo "  ${target##*\\}: ${RESULT:-(no result line; compile in MetaEditor with F7)}"
+  done
   echo
   # warning 68 is about MQL5 Market version formatting, not this code.
   echo "  (one 'warning 68 ... MQL5 Market' is expected and harmless)"
@@ -89,4 +98,5 @@ fi
 
 echo
 echo "Next: in MetaTrader, right-click the Navigator and choose Refresh,"
-echo "then drag GoldAiTrader (Expert Advisors) onto an XAUUSDm M1 chart."
+echo "then drag GoldAiTrader (Expert Advisors) onto an XAUUSDm M1 chart,"
+echo "or GoldAiKeyLevels (Indicators > GoldAiTrader) onto any chart for manual trading."
