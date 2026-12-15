@@ -15,4 +15,16 @@ class Store {
   /// Newest published_at the user has been notified about (background check).
   static Future<String?> lastSeen() => _s.read(key: 'last_seen');
   static Future<void> setLastSeen(String iso) => _s.write(key: 'last_seen', value: iso);
+
+  /// Newest session signal id the user has been notified about.
+  static Future<int> lastSessionId() async => int.tryParse(await _s.read(key: 'last_session_id') ?? '') ?? 0;
+  static Future<void> setLastSessionId(int id) => _s.write(key: 'last_session_id', value: '$id');
+
+  /// When the news feed was last checked (it is checked hourly; sessions every 15 min).
+  static Future<DateTime?> lastNewsCheck() async => DateTime.tryParse(await _s.read(key: 'last_news_check') ?? '');
+  static Future<void> setLastNewsCheck(DateTime t) => _s.write(key: 'last_news_check', value: t.toUtc().toIso8601String());
+
+  /// Session signal notifications on this phone (on by default).
+  static Future<bool> sessionAlerts() async => (await _s.read(key: 'session_alerts')) != 'off';
+  static Future<void> setSessionAlerts(bool on) => _s.write(key: 'session_alerts', value: on ? 'on' : 'off');
 }

@@ -9,6 +9,7 @@ import '../admin/admin_screen.dart';
 import '../auth/auth.dart';
 import '../calendar/calendar_screen.dart';
 import '../history/history_screen.dart';
+import '../sessions/sessions_screen.dart';
 import '../signal/signal_screen.dart';
 
 class Shell extends ConsumerStatefulWidget {
@@ -22,7 +23,7 @@ class _ShellState extends ConsumerState<Shell> {
   @override
   Widget build(BuildContext context) {
     final admin = ref.watch(authProvider).value?.isAdmin ?? false;
-    final pages = [const HomeScreen(), const CalendarScreen(), const HistoryScreen(), if (admin) const AdminScreen(), const AccountScreen()];
+    final pages = [const HomeScreen(), const SessionsScreen(), const CalendarScreen(), const HistoryScreen(), if (admin) const AdminScreen(), const AccountScreen()];
     final i = _i.clamp(0, pages.length - 1);
     return Scaffold(
       body: SafeArea(child: pages[i]),
@@ -31,6 +32,7 @@ class _ShellState extends ConsumerState<Shell> {
         onDestinationSelected: (n) => setState(() => _i = n),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          const NavigationDestination(icon: Icon(Icons.candlestick_chart_outlined), label: 'Sessions'),
           const NavigationDestination(icon: Icon(Icons.event_outlined), label: 'Calendar'),
           const NavigationDestination(icon: Icon(Icons.history), label: 'History'),
           if (admin) const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), label: 'Admin'),

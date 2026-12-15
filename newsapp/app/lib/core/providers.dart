@@ -8,3 +8,4 @@ final latestProvider = FutureProvider.autoDispose<SignalSummary?>((ref) => api.l
 final historyProvider = FutureProvider.autoDispose<List<SignalSummary>>((ref) => api.history());
 final performanceProvider = FutureProvider.autoDispose<Performance>((ref) => api.performance());
 final signalProvider = FutureProvider.autoDispose.family<SignalSummary, int>((ref, id) => api.signal(id));
+final sessionsProvider = FutureProvider.autoDispose<SessionsOverview>((ref) => api.sessions());

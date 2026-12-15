@@ -200,6 +200,9 @@ nearest level from 1:2 out to 1:4. Planned R on the 46 trades: 1:2 23 times, 1:2
 
 The MT5 indicator still draws 1:2 / 1:3; only TradingView changed.
 
+**Update 2026-12-15:** the TradingView default is now the stop at the end of the correction with the
+strong-candle filter, plus a 15-minute mode. See [`19-ICC-15M-STUDY.md`](19-ICC-15M-STUDY.md).
+
 ---
 
 ## 4. Pivot strength (G-1) — sensitivity, not a search

@@ -89,6 +89,14 @@ class Api {
     await Store.setToken(j['token']); // the old token stops working when the password changes
   }
 
+  // ---- London / New York session signals
+  Future<SessionsOverview> sessions() async =>
+      SessionsOverview.fromJson(((await _call('GET', '/sessions')) as Map).cast<String, dynamic>());
+  Future<List<SessionTrade>> sessionFeed(int afterId) async =>
+      ((await _call('GET', '/sessions/feed', query: {'after_id': '$afterId'})) as List)
+          .map((e) => SessionTrade.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
   // ---- admin (the server refuses these for anyone who is not an admin)
   Future<List<AdminUser>> adminUsers({String? status}) async =>
       ((await _call('GET', '/admin/users', query: {'status': ?status})) as List)

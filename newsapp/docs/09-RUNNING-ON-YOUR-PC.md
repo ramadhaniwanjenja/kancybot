@@ -49,16 +49,20 @@ The monthly limits reset on the **1st day of each month**. Source:
 | Opening the History tab | 2 |
 | Opening a full analysis | 1 |
 | Signing in | 2 |
-| **Background check for new signals (automatic, every hour)** | 1 per hour = **about 720 a month per phone** |
+| **Background check for news signals (automatic, every hour)** | 1 per hour = **about 720 a month per phone** |
+| **Background check for session signals (automatic, every 15 min, only 08:00–12:30 London and New York time)** | about 36 a day = **about 1,080 a month per phone** (turn off: Sessions tab → "Notify me of session signals") |
+| Keeping the **Sessions** tab open | 1 a minute (it refreshes itself) = 60 an hour |
 | Opening the admin dashboard in a browser | about 5 (the page, its files and the status) |
 | Approving one user | 2 |
 
-**Rough budget:** a person who opens the app about 5 times a day uses about 1,300 requests a month, mostly
-from the background checks. **20,000 a month is enough for about 12 to 15 phones.** Data is not a
-problem: a full signal report is about 20 KB, so 1 GB covers about 50,000 of them.
+**Rough budget (v1.2):** a person who opens the app about 5 times a day and keeps session alerts on uses
+about **2,500 requests a month**: 720 news checks + 1,080 session checks + normal use. **20,000 a month is
+enough for about 8 phones.** With session alerts off it is about 1,300 a month (12–15 phones). Data is not a
+problem: a full signal report is about 20 KB and the Sessions screen about 15 KB.
 
-The background check runs every **hour** rather than every 15 minutes. Signals arrive 6 hours before the
-news, so an hourly check is early enough, and it uses 4 times fewer requests.
+News signals are checked **hourly**: they arrive 6 hours before the news, so that is early enough. Session
+signals are checked every **15 minutes** (Android's shortest period), but only around the London and New
+York windows, because a 15-minute entry goes stale fast.
 
 ## How to see the number of requests
 

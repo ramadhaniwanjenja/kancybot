@@ -44,6 +44,8 @@ The app shows the typical spike size in dollars to help place it. Full detail:
 8. [Deployment](docs/08-DEPLOYMENT.md): APK install, cloud server option
 9. **[Running on your PC](docs/09-RUNNING-ON-YOUR-PC.md): the fixed address, free limits, request
    counts, everyday commands, fixing problems** ← start here
+10. [Session signals](docs/10-SESSION-SIGNALS.md): London / New York ICC on 15 minutes for gold, silver,
+    Nasdaq, oil and Bitcoin (v1.2)
 
 ## The two addresses
 

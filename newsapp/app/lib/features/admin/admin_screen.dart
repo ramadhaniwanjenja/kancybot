@@ -223,6 +223,18 @@ class _Settings extends ConsumerWidget {
               value: s['notify_new_signal'] == true,
               onChanged: (v) => put('notify_new_signal', v),
             ),
+            SwitchListTile(
+              title: const Text('Session signals (London / New York)'),
+              subtitle: const Text('Scan gold, silver, Nasdaq, oil and Bitcoin every 5 minutes around the windows.'),
+              value: s['sessions_enabled'] == true,
+              onChanged: (v) => put('sessions_enabled', v),
+            ),
+            SwitchListTile(
+              title: const Text('Push session signals'),
+              subtitle: const Text('Firebase push only; phones also check by themselves every 15 minutes.'),
+              value: s['notify_session_signal'] == true,
+              onChanged: (v) => put('notify_session_signal', v),
+            ),
           ]),
         ),
         const Padding(

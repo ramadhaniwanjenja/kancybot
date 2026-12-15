@@ -257,6 +257,8 @@ function Settings() {
       <Toggle label="Publish signals automatically (off = every signal waits for you in the Signals tab)" v={s.auto_publish} on={(v) => put({ auto_publish: v })} />
       <Toggle label="Notify users when research starts (6 hours before)" v={s.notify_research_started} on={(v) => put({ notify_research_started: v })} />
       <Toggle label="Notify users when a signal is published" v={s.notify_new_signal} on={(v) => put({ notify_new_signal: v })} />
+      <Toggle label="Session signals: scan gold, silver, Nasdaq, oil and Bitcoin around the London / New York windows" v={s.sessions_enabled} on={(v) => put({ sessions_enabled: v })} />
+      <Toggle label="Push session signals (Firebase only; phones also check every 15 minutes)" v={s.notify_session_signal} on={(v) => put({ notify_session_signal: v })} />
       {msg && <p className="note">{msg}</p>}
     </div>
   )

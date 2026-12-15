@@ -4,33 +4,60 @@
 entry rules (see [`using-icc.md`](using-icc.md) for the trading routine); since 2026-12-15 it has
 its own cleaner lines and a stop/target plan placed at real levels. It **cannot place trades**.
 
+## Two modes: 1-hour chart and 15-minute chart
+
+The indicator follows the chart's timeframe. Change it with the timeframe button on the top toolbar.
+
+| Chart | Analysis (I) | Entry (C, ENTRY) | Trend on the panel | Style |
+|---|---|---|---|---|
+| **1h** | 4H | 1H | Daily | Hold until SL or TP (usually days) |
+| **15m** | 1H | 15m | 4H | **Short term:** entries only in **London 08:00–12:00 London time** and **New York 08:00–12:00 New York time**; close after **8 hours** |
+
+Any other timeframe shows a message asking for 1h or 15m.
+
 ## What you see on the chart
 
 Only the current setup is drawn; everything else stays off the chart.
 
 | Line | Colour | Meaning |
 |---|---|---|
-| **I  indication** | blue | The 4H level price closed beyond. The setup's direction starts here. Do not enter yet. |
-| **C  correction** | orange, dashed | The pullback's extreme after the indication (lowest low for a buy). |
-| **ENTRY** | green (buy) / red (sell), thick | The continuation: enter when a 1H candle closes beyond it. After a signal it shows the real fill. |
-| **SL  -$...** | red | Beyond the 4H swing. Far, on purpose: stops near the correction lost money in the 2026 test. |
-| **TP  +$...  1:2.4** | green | The nearest real 4H level that pays at least 1:2. If none is near, 1:4 and the label says "(no level near)". |
+| **I  indication (4H / 1H)** | blue | The level price closed beyond. Direction starts here. Do not enter yet. If the label says **weak candle, no trade**, this setup will not be traded. |
+| **C  correction** | orange, dashed | The end of the pullback after the indication (lowest low for a buy). |
+| **ENTRY** | green (buy) / red (sell), thick | The continuation: enter when a candle closes beyond it. After a signal it shows the real fill. |
+| **SL  -$...** | red | **Just past the end of the correction** (C + a small buffer). |
+| **TP  +$...  1:2.4** | green | The nearest real level on the analysis timeframe that pays enough. On 1h: at least 1:2, cap 1:4. On 15m: at least 1:1.5, cap 1:3. |
 
-So the reward changes with the chart: one trade may show 1:2, the next 1:2.6 or 1:4. The panel
-(top right) says in one line which stage you are at: *I done, waiting for C* → *I + C done, ENTRY
-when 1H closes above ...*.
+So the reward changes with the chart: 1:1.5, 1:2, 1:2.6... depending on where the next level is. The
+panel (top right) says which stage you are at, whether a London/New York window is open (15m), when to
+close a 15m trade, and the measured result for the market on screen.
 
-The 2026 test of this plan: 46 trades, 46 % won, average +0.70R, median ~5–6 days in a trade.
-Chosen after seeing the data: **not a proven edge** ([report §3b](../18-ICC-BACKTEST-REPORT.md)).
+**Only strong indication candles are traded** (body at least 60 % of the candle). With the stop at the
+end of the correction this was the one rule that held up on data it had not seen
+([study](../19-ICC-15M-STUDY.md)).
+
+**What the tests say ([docs/19](../19-ICC-15M-STUDY.md)):**
+
+- **1h chart**, stop at the end of the correction, strong candle, target 2–4R:
+  - training +0.19R, unseen +0.12R (gold, Nasdaq, oil, Bitcoin);
+  - gold alone, unseen: +0.04R on 11 trades.
+  - The far stop (beyond the 4H swing) did better on unseen data (+0.20R). Switch to it in Inputs.
+- **15m chart:**
+  - **Bitcoin in London** was best: +0.30R on 105 trades;
+  - **gold lost** in both windows (−0.10R / −0.14R): use the 1h chart for gold;
+  - Nasdaq and oil had too few trades to judge.
+- Not a proven edge. You decide.
 
 **Settings** (hover over **GoldAi ICC** top-left → **gear** → **Inputs**):
 
-- **Trade plan → TP: nearest 4H level at least this far (R)**: 2 by default. Set **1.5** for
-  closer targets (in the test: more wins, but lower average, +0.39R to +0.48R).
-- **Trade plan → TP: cap when no level is near (R)**: 4 by default.
+- **Trade plan → Stop loss**:
+  - **End of correction** (default);
+  - **Beyond the analysis swing (far)** (wider; it averaged better on the 1h chart).
+- **Trade plan → Only trade a strong indication candle**: on by default.
+- **Trade plan → 1h chart / 15m chart – TP: nearest level at least (R)** and **cap**: 2 / 4 on 1h,
+  1.5 / 3 on 15m.
+- **Trade plan → 15m chart – close the trade after (hours)**: 8.
 - **Display → Show the I and C lines**: untick for only Entry / SL / TP.
-- **Display → HH/HL labels**: 0 = clean. Put 10 to see the 4H swings again.
-- **Display → Shade the no-trade zone**: off by default.
+- **Display → HH/HL labels**: 0 = clean. Put 10 to see the swings again.
 
 ## What it costs
 
@@ -50,7 +77,7 @@ the top-right panel tells you what stage the setup is in.
 2. Go to **tradingview.com** and sign in (or create a free account).
 3. Open a chart: top menu **Products → Supercharts**.
 4. Top-left symbol box: type **XAUUSD** and pick **OANDA:XAUUSD** (any gold spot feed works).
-5. Timeframe button on the top toolbar: choose **1 hour**. The indicator only works on 1h.
+5. Timeframe button on the top toolbar: choose **1 hour** (or **15 minutes** for the short-term mode).
 6. Bottom of the screen: click **Pine Editor**.
 7. Click inside the editor, press **Ctrl+A**, then **Ctrl+V** to replace what is there.
 8. Click **Save** and name it `GoldAi ICC`.

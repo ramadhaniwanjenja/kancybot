@@ -11,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from gna import admin, api, service
+from gna import admin, api, service, sessions_api
+from gna.icc import service as sessions
 from gna.config import get_settings
 from gna.db import SessionLocal
 from gna.security import _secret
@@ -34,6 +35,25 @@ def scheduled_tick() -> None:
         db.close()
 
 
+def sessions_tick() -> None:
+    """London / New York ICC scan: every 5 minutes around the windows (cheap outside them: skipped)."""
+    import datetime as dt
+    now = dt.datetime.now(dt.timezone.utc)
+    if not sessions.scan_due(now):
+        return
+    db = SessionLocal()
+    try:
+        if service.get_setting(db, "sessions_enabled"):
+            res = sessions.scan(db, service.cache_dir(), now)
+            if res["new"]:
+                log.info("sessions: %s", res)
+    except Exception as exc:
+        log.exception("sessions scan failed")
+        service.log_error(db, "sessions", repr(exc))
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _secret()  # refuse to start without a proper JWT secret
@@ -42,6 +62,8 @@ async def lifespan(app: FastAPI):
         sched = BackgroundScheduler(timezone="UTC")
         # Every 5 minutes: analysis windows open at T-2h, so a run starts within 5 min of it.
         sched.add_job(scheduled_tick, "cron", minute="*/5", max_instances=1, coalesce=True)
+        # 2 min past each 5: the 15m candle has closed and (for delayed feeds) is about to be published.
+        sched.add_job(sessions_tick, "cron", minute="2-59/5", max_instances=1, coalesce=True)
         sched.start()
         log.info("scheduler started")
     yield
@@ -68,6 +90,7 @@ async def security_headers(request: Request, call_next):
 
 app.include_router(api.router)
 app.include_router(admin.router)
+app.include_router(sessions_api.router)
 
 if ADMIN_DIST.exists():
     app.mount("/admin/assets", StaticFiles(directory=ADMIN_DIST / "assets"), name="admin-assets")

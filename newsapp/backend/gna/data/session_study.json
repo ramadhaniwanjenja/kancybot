@@ -1,0 +1,78 @@
+{
+ "rule": "Strong 1H indication (body >= 60%), 15m entry in the London/New York window, SL end of correction, TP nearest 1H level >= 1.5R (cap 3R), exit after 8h",
+ "data": "Exness MT5 2026-01..2026-12 (gold, Nasdaq, oil); Binance 2024-01..2026-11 (Bitcoin). Test = 2026-08..12 (Exness), 2026 (Bitcoin).",
+ "verdict": {
+  "GOLD": "losing",
+  "NAS100": "few trades",
+  "OIL": "mixed",
+  "BTC": "London positive",
+  "SILVER": "only the last 60 days (see Recent)"
+ },
+ "markets": {
+  "GOLD": {
+   "LON": {
+    "n": 26,
+    "win": 0.346,
+    "avg_r": -0.099,
+    "test_n": 9,
+    "test_avg_r": 0.059
+   },
+   "NY": {
+    "n": 28,
+    "win": 0.286,
+    "avg_r": -0.136,
+    "test_n": 12,
+    "test_avg_r": -0.367
+   }
+  },
+  "NAS100": {
+   "LON": {
+    "n": 16,
+    "win": 0.375,
+    "avg_r": 0.059,
+    "test_n": 4,
+    "test_avg_r": -0.34
+   },
+   "NY": {
+    "n": 14,
+    "win": 0.571,
+    "avg_r": 0.488,
+    "test_n": 4,
+    "test_avg_r": 0.753
+   }
+  },
+  "OIL": {
+   "LON": {
+    "n": 15,
+    "win": 0.333,
+    "avg_r": -0.335,
+    "test_n": 2,
+    "test_avg_r": 0.154
+   },
+   "NY": {
+    "n": 23,
+    "win": 0.435,
+    "avg_r": 0.299,
+    "test_n": 7,
+    "test_avg_r": -0.439
+   }
+  },
+  "BTC": {
+   "LON": {
+    "n": 105,
+    "win": 0.486,
+    "avg_r": 0.304,
+    "test_n": 27,
+    "test_avg_r": 0.634
+   },
+   "NY": {
+    "n": 136,
+    "win": 0.397,
+    "avg_r": -0.024,
+    "test_n": 49,
+    "test_avg_r": 0.115
+   }
+  },
+  "SILVER": null
+ }
+}

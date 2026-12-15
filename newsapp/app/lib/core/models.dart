@@ -111,3 +111,91 @@ class Performance {
         shadowTracked = j['shadow_tracked'],
         shadowCorrect = j['shadow_correct'];
 }
+
+// ---- London / New York session signals (ICC, 1H analysis, 15m entry)
+
+class SessionTrade {
+  final int id;
+  final String market, direction, session, status;
+  final DateTime signalTime, entryTime, closeBy;
+  final double entry, sl, tp, rPlanned, slDistance, tpDistance;
+  final double? resultR;
+  final bool estimate, live;
+  SessionTrade.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        market = j['market'],
+        direction = j['direction'],
+        session = j['session'],
+        status = j['status'],
+        signalTime = _dt(j['signal_time'])!,
+        entryTime = _dt(j['entry_time'])!,
+        closeBy = _dt(j['close_by'])!,
+        entry = _d(j['entry'])!,
+        sl = _d(j['sl'])!,
+        tp = _d(j['tp'])!,
+        rPlanned = _d(j['r_planned'])!,
+        slDistance = _d(j['sl_distance'])!,
+        tpDistance = _d(j['tp_distance'])!,
+        resultR = _d(j['result_r']),
+        estimate = j['estimate'] ?? false,
+        live = j['live'] ?? false;
+  String get sessionName => session == 'LON' ? 'London' : 'New York';
+}
+
+class SessionStat {
+  final int n, testN;
+  final double win, avgR, testAvgR;
+  SessionStat.fromJson(Map<String, dynamic> j)
+      : n = j['n'] ?? 0,
+        testN = j['test_n'] ?? 0,
+        win = _d(j['win']) ?? 0,
+        avgR = _d(j['avg_r']) ?? 0,
+        testAvgR = _d(j['test_avg_r']) ?? 0;
+}
+
+class MarketState {
+  final String code, name, stage, text, decision, note;
+  final int delayedMin;
+  final double? price;
+  final SessionTrade? trade;
+  final SessionStat? london, newYork;
+  final Map<String, dynamic>? recent;
+  MarketState.fromJson(Map<String, dynamic> j)
+      : code = j['code'],
+        name = j['name'],
+        stage = j['stage'] ?? '',
+        text = j['text'] ?? '',
+        decision = j['decision'] ?? 'NO_TRADE',
+        note = j['note'] ?? '',
+        delayedMin = j['delayed_min'] ?? 0,
+        price = _d(j['price']),
+        trade = j['trade'] == null ? null : SessionTrade.fromJson((j['trade'] as Map).cast<String, dynamic>()),
+        london = j['study']?['LON'] == null ? null : SessionStat.fromJson((j['study']['LON'] as Map).cast<String, dynamic>()),
+        newYork = j['study']?['NY'] == null ? null : SessionStat.fromJson((j['study']['NY'] as Map).cast<String, dynamic>()),
+        recent = (j['recent'] as Map?)?.cast<String, dynamic>();
+}
+
+class SessionWindow {
+  final bool open;
+  final DateTime start, end;
+  SessionWindow.fromJson(Map<String, dynamic> j)
+      : open = j['open'] ?? false,
+        start = _dt(j['start'])!,
+        end = _dt(j['end'])!;
+}
+
+class SessionsOverview {
+  final List<MarketState> markets;
+  final List<SessionTrade> recent;
+  final Map<String, SessionWindow> windows;
+  final Map<String, dynamic> verdict;
+  final String rule;
+  final DateTime? scannedAt;
+  SessionsOverview.fromJson(Map<String, dynamic> j)
+      : markets = (j['markets'] as List).map((e) => MarketState.fromJson((e as Map).cast<String, dynamic>())).toList(),
+        recent = (j['recent'] as List).map((e) => SessionTrade.fromJson((e as Map).cast<String, dynamic>())).toList(),
+        windows = (j['windows'] as Map).map((k, v) => MapEntry(k as String, SessionWindow.fromJson((v as Map).cast<String, dynamic>()))),
+        verdict = ((j['verdict'] ?? {}) as Map).cast<String, dynamic>(),
+        rule = j['rule'] ?? '',
+        scannedAt = _dt(j['scanned_at']);
+}

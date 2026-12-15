@@ -239,6 +239,8 @@ class SettingsIn(BaseModel):
     auto_publish: bool | None = None
     notify_research_started: bool | None = None
     notify_new_signal: bool | None = None
+    sessions_enabled: bool | None = None
+    notify_session_signal: bool | None = None
 
 
 @router.put("/settings")

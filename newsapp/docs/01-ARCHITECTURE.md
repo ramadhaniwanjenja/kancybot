@@ -86,6 +86,9 @@ release days, shrunk toward 50% for small samples. It is never a model's raw pro
   6 h ahead, and it keeps each phone at about 720 requests a month on the free tunnel. This works without
   Firebase. If Firebase is configured, the server also pushes instantly through FCM. Signals are saved
   before any push is attempted, so a failed push never loses a signal.
+* **Session signals (v1.2):** the same WorkManager job runs every 15 min. Around the London / New York
+  windows it also calls `GET /api/sessions/feed?after_id=…`. The server scans the five markets every 5 min
+  (`gna/icc/`); see [`10-SESSION-SIGNALS.md`](10-SESSION-SIGNALS.md).
 
 ## Flutter project structure
 

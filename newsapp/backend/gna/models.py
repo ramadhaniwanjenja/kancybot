@@ -166,6 +166,31 @@ class AuditLog(Base):
     detail: Mapped[dict | None]
 
 
+class SessionSignal(Base):
+    """A London / New York ICC signal (1H analysis, 15m entry). See gna/icc/scanner.py."""
+
+    __tablename__ = "session_signals"
+    __table_args__ = (UniqueConstraint("market", "signal_time", "direction"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    market: Mapped[str] = mapped_column(String(12), index=True)
+    direction: Mapped[str] = mapped_column(String(4))
+    session: Mapped[str] = mapped_column(String(4))          # LON | NY
+    signal_time: Mapped[dt.datetime] = mapped_column(index=True)
+    entry_time: Mapped[dt.datetime]
+    entry: Mapped[float] = mapped_column(Float)
+    estimate: Mapped[bool] = mapped_column(Boolean, default=False)
+    sl: Mapped[float] = mapped_column(Float)
+    tp: Mapped[float] = mapped_column(Float)
+    r_planned: Mapped[float] = mapped_column(Float)
+    key_level: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(8), default="OPEN")  # OPEN | WIN | LOSS | TIME
+    result_r: Mapped[float | None] = mapped_column(Float)
+    closed_at: Mapped[dt.datetime | None]
+    # True when the scanner saw it as it happened (users were told); False = found in past data.
+    live: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[dt.datetime] = mapped_column(default=utcnow)
+
+
 class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -176,4 +201,6 @@ DEFAULT_SETTINGS = {
     "auto_publish": {"value": True},
     "notify_research_started": {"value": True},
     "notify_new_signal": {"value": True},
+    "sessions_enabled": {"value": True},
+    "notify_session_signal": {"value": True},
 }
