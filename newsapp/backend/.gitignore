@@ -1,0 +1,5 @@
+.env
+.venv/
+.cache/
+*.sqlite3
+*.pkl

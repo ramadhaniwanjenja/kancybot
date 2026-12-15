@@ -1,0 +1,6 @@
+# Caddy gets and renews a free Let's Encrypt HTTPS certificate automatically.
+# Replace the hostname with yours (e.g. a free DuckDNS name: yourname.duckdns.org).
+YOUR-NAME.duckdns.org {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000
+}

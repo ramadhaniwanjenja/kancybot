@@ -1,0 +1,21 @@
+# systemd unit: sudo cp gold-news-ai.service /etc/systemd/system/ && sudo systemctl enable --now gold-news-ai
+[Unit]
+Description=Gold News AI backend (API, scheduler, admin dashboard)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=gna
+WorkingDirectory=/opt/gold-news-ai/newsapp/backend
+EnvironmentFile=/opt/gold-news-ai/newsapp/backend/.env
+# One worker: the scheduler runs in-process and must run exactly once.
+ExecStart=/opt/gold-news-ai/newsapp/backend/.venv/bin/uvicorn gna.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/gold-news-ai/newsapp/backend
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

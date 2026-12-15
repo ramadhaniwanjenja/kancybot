@@ -1,0 +1,77 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../core/api.dart';
+import '../core/config.dart';
+import '../core/storage.dart';
+
+final _local = FlutterLocalNotificationsPlugin();
+const _channel = AndroidNotificationDetails('signals', 'Gold signals',
+    channelDescription: 'New gold news signals', importance: Importance.high, priority: Priority.high);
+const _task = 'gold-news-signal-check';
+
+Future<void> initLocalNotifications() async {
+  await _local.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+}
+
+Future<void> showLocal(int id, String title, String body) =>
+    _local.show(id: id, title: title, body: body, notificationDetails: const NotificationDetails(android: _channel));
+
+/// Background check, run by Android's WorkManager about every 15 minutes
+/// (the shortest period Android allows). Works without Firebase.
+@pragma('vm:entry-point')
+void backgroundDispatcher() {
+  Workmanager().executeTask((task, input) async {
+    try {
+      await initLocalNotifications();
+      if (await Store.token() == null) return true;
+      final since = DateTime.tryParse(await Store.lastSeen() ?? '') ?? DateTime.now().subtract(const Duration(hours: 6));
+      final fresh = await api.feed(since);
+      for (final s in fresh) {
+        final tail = s.confidence != null ? '${(s.confidence! * 100).round()}% confidence' : (s.headline ?? '');
+        await showLocal(s.id, 'NEW GOLD SIGNAL: ${s.decisionLabel}', '${s.eventType}: $tail');
+      }
+      if (fresh.isNotEmpty) await Store.setLastSeen(fresh.last.publishedAt!.toUtc().toIso8601String());
+      return true;
+    } catch (_) {
+      return true; // a failed check must not make Android back off for hours; the next one retries
+    }
+  });
+}
+
+Future<void> startSignalChecks() async {
+  await Workmanager().initialize(backgroundDispatcher);
+  await Workmanager().registerPeriodicTask(_task, _task,
+      frequency: const Duration(minutes: 15),
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep);
+}
+
+Future<void> stopSignalChecks() => Workmanager().cancelByUniqueName(_task);
+
+Future<void> requestPermission() async {
+  await _local
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.requestNotificationsPermission();
+}
+
+/// Optional Firebase push (configured at build time). Falls back silently.
+Future<void> initPush() async {
+  if (!fcmConfigured) return;
+  try {
+    await Firebase.initializeApp(
+        options: const FirebaseOptions(
+            apiKey: fcmApiKey, appId: fcmAppId, messagingSenderId: fcmSenderId, projectId: fcmProjectId));
+    // ignore: deprecated_member_use
+    final token = await FirebaseMessaging.instance.getToken();
+    if (token != null) await api.registerDevice(token);
+    FirebaseMessaging.onMessage.listen((m) {
+      final n = m.notification;
+      if (n != null) showLocal(m.hashCode, n.title ?? 'Gold News AI', n.body ?? '');
+    });
+  } catch (_) {
+    // Push is an extra; the background check still runs.
+  }
+}
