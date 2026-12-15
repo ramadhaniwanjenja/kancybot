@@ -31,3 +31,7 @@ th { color: var(--muted); font-weight: 500; }
 .toggle { display: block; margin: 10px 0; }
 details { margin: 6px 0; } summary { cursor: pointer; font-weight: 600; }
 label input[type=range] { width: 100%; }
+
+.pw { position: relative; display: block; }
+.pw input { width: 100%; padding-right: 44px; box-sizing: border-box; }
+.pw .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; cursor: pointer; font-size: 18px; padding: 4px; width: auto; }

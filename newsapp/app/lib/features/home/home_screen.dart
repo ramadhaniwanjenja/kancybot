@@ -5,32 +5,40 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../account/account_screen.dart';
+import '../admin/admin_screen.dart';
+import '../auth/auth.dart';
 import '../calendar/calendar_screen.dart';
 import '../history/history_screen.dart';
 import '../signal/signal_screen.dart';
 
-class Shell extends StatefulWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
   @override
-  State<Shell> createState() => _ShellState();
+  ConsumerState<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends ConsumerState<Shell> {
   int _i = 0;
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(child: [const HomeScreen(), const CalendarScreen(), const HistoryScreen(), const AccountScreen()][_i]),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _i,
-          onDestinationSelected: (i) => setState(() => _i = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.event_outlined), label: 'Calendar'),
-            NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-            NavigationDestination(icon: Icon(Icons.person_outline), label: 'Account'),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final admin = ref.watch(authProvider).value?.isAdmin ?? false;
+    final pages = [const HomeScreen(), const CalendarScreen(), const HistoryScreen(), if (admin) const AdminScreen(), const AccountScreen()];
+    final i = _i.clamp(0, pages.length - 1);
+    return Scaffold(
+      body: SafeArea(child: pages[i]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: i,
+        onDestinationSelected: (n) => setState(() => _i = n),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          const NavigationDestination(icon: Icon(Icons.event_outlined), label: 'Calendar'),
+          const NavigationDestination(icon: Icon(Icons.history), label: 'History'),
+          if (admin) const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), label: 'Admin'),
+          const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Account'),
+        ],
+      ),
+    );
+  }
 }
 
 class HomeScreen extends ConsumerWidget {
@@ -45,7 +53,11 @@ class HomeScreen extends ConsumerWidget {
         ref.invalidate(latestProvider);
       },
       child: ListView(padding: const EdgeInsets.all(20), children: [
-        const Text('GOLD NEWS AI', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+        Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/logo/kancyai_logo.png', width: 40, height: 40)),
+          const SizedBox(width: 12),
+          const Text('GOLD NEWS AI', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+        ]),
         const SizedBox(height: 20),
         const _Label('UPCOMING NEWS'),
         events.when(
@@ -122,6 +134,8 @@ class _SignalCard extends StatelessWidget {
             Text(s.decisionLabel, style: TextStyle(color: c, fontSize: 36, fontWeight: FontWeight.w900)),
             Text(s.confidenceLabel.toUpperCase(),
                 style: TextStyle(color: s.confidence == null ? neutralColor : c, fontWeight: FontWeight.w700, letterSpacing: 1)),
+            if (s.moveLabel != null)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(s.moveLabel!, style: const TextStyle(color: gold))),
             const SizedBox(height: 10),
             Text('${s.eventType}: ${s.generatedAt != null ? fmtLocal(s.generatedAt!) : ''}',
                 style: const TextStyle(color: neutralColor)),

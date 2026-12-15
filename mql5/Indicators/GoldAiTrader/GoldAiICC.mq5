@@ -9,6 +9,7 @@
 //|  backtest in docs/18-ICC-BACKTEST-REPORT.md measured. Same       |
 //|  rules, same order, same tie-breaks. Change one here and the     |
 //|  backtest no longer describes what you see.                      |
+//|  tradingview/GoldAiICC.pine is the same engine in Pine Script.   |
 //|                                                                  |
 //|  4H = markup (swings, indication, key level)                     |
 //|  1H = entry  (correction lower high / higher low, trigger)       |

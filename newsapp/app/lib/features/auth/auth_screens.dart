@@ -40,29 +40,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Server address'),
-        content: TextField(controller: c, decoration: const InputDecoration(hintText: 'https://…'), keyboardType: TextInputType.url),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: c, decoration: const InputDecoration(hintText: 'https://…'), keyboardType: TextInputType.url, autocorrect: false),
+          const SizedBox(height: 8),
+          const Text('Only the address, for example https://name.ngrok-free.dev (no /admin at the end).',
+              style: TextStyle(color: neutralColor, fontSize: 12)),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
         ],
       ),
     );
-    if (v != null && v.isNotEmpty) await Store.setServer(v);
+    if (v != null && v.isNotEmpty) {
+      // People often paste the admin page address; the app needs the bare server address.
+      final clean = v.replaceAll(RegExp(r'/+$'), '').replaceAll(RegExp(r'/(admin|api)(/.*)?$'), '');
+      await Store.setServer(clean);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(28), children: [
-            const SizedBox(height: 40),
+            const SizedBox(height: 24),
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset('assets/logo/kancyai_logo.png', width: 150, height: 150),
+              ),
+            ),
+            const SizedBox(height: 14),
             const Text('GOLD NEWS AI', textAlign: TextAlign.center,
-                style: TextStyle(color: gold, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+                style: TextStyle(color: gold, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
             const SizedBox(height: 6),
             const Text('Gold research for NFP, CPI, PPI and FOMC', textAlign: TextAlign.center, style: TextStyle(color: neutralColor)),
             const SizedBox(height: 40),
             TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email'), keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email]),
             const SizedBox(height: 12),
-            TextField(controller: _pw, decoration: const InputDecoration(labelText: 'Password'), obscureText: true, onSubmitted: (_) => _submit()),
+            PasswordField(_pw, onSubmitted: (_) => _submit(), autofillHints: const [AutofillHints.password]),
             const SizedBox(height: 20),
             FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Signing in…' : 'Sign in')),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: sellColor))),
@@ -121,7 +137,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: 12),
             TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email'), keyboardType: TextInputType.emailAddress),
             const SizedBox(height: 12),
-            TextField(controller: _pw, decoration: const InputDecoration(labelText: 'Password', helperText: 'At least 10 characters, not only numbers'), obscureText: true),
+            PasswordField(_pw, helper: 'At least 10 characters, not only numbers', autofillHints: const [AutofillHints.newPassword]),
             const SizedBox(height: 20),
             FilledButton(onPressed: _busy ? null : _submit, child: const Text('Submit registration')),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: sellColor))),

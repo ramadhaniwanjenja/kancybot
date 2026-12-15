@@ -125,10 +125,10 @@ def run_research(db: Session, row: CalendarEvent, trigger: str = "schedule", now
             inputs = collect(to_event(row), now, cache_dir())
             try:
                 model = model_fn()
-            except Exception as exc:  # model trouble means NO TRADE, not a crash
+            except Exception as exc:  # the research model is optional: the signal does not depend on it
                 log_error(db, "model", repr(exc), sig.id)
                 model = None
-            a = pipeline.analyse(inputs, pipeline.load_gate(EventType(row.type)), get_setting(db, "min_confidence"), model)
+            a = pipeline.analyse(inputs, pipeline.load_record(EventType(row.type)), model)
         except pipeline.ResearchFailed as exc:
             sig.state, sig.error, sig.finished_at = SignalState.FAILED, str(exc), utcnow()
             db.commit()
@@ -143,7 +143,8 @@ def run_research(db: Session, row: CalendarEvent, trigger: str = "schedule", now
         sig.model_p_up, sig.headline, sig.report, sig.finished_at = a.model_p_up, a.headline, a.report, utcnow()
         for p in inputs.problems:
             log_error(db, "research_source", p, sig.id)
-        if get_setting(db, "auto_publish"):
+        # Manual runs are checks for the admin: held back, never pushed to users automatically.
+        if trigger == "schedule" and get_setting(db, "auto_publish"):
             publish(db, sig)
         else:
             sig.state = SignalState.WITHHELD
@@ -161,15 +162,18 @@ def publish(db: Session, sig: Signal, actor_id: int | None = None) -> None:
     db.commit()
     if get_setting(db, "notify_new_signal"):
         label = "NO TRADE" if sig.decision == "NO_TRADE" else sig.decision
-        tail = f"{round(sig.confidence * 100)}% confidence" if sig.confidence else (
-            (sig.report or {}).get("no_trade_reasons", [""])[0][:80])
-        notify.broadcast(db, f"NEW GOLD SIGNAL: {label}", f"{sig.event.type}: {tail}", {"signal_id": sig.id})
+        move = ((sig.report or {}).get("move") or {}).get("kind")
+        tail = (f"{round(sig.confidence * 100)}% confidence" if sig.confidence is not None else "see the report") + (
+            f" · likely {'wick' if move == 'wick' else 'sustained move' if move == 'sustained' else 'choppy'}"
+            if move in ("wick", "sustained", "choppy") else "")
+        when = sig.event.release_utc.astimezone(dt.timezone.utc).strftime("%H:%M UTC")
+        notify.broadcast(db, f"GOLD {label}: {sig.event.type} at {when}", tail, {"signal_id": sig.id})
 
 
 # ------------------------------------------------------------------ outcomes
 
 def record_outcomes(db: Session, now: dt.datetime | None = None, bars: pd.DataFrame | None = None) -> int:
-    """Gold from the signal's analysis price to 2h after the release."""
+    """Gold from the trader's entry (last price before the release) to 2h after the release."""
     now = now or dt.datetime.now(dt.timezone.utc)
     due = db.execute(select(Signal).join(CalendarEvent).where(
         Signal.state == SignalState.PUBLISHED, ~Signal.outcome.has(),
@@ -186,7 +190,8 @@ def record_outcomes(db: Session, now: dt.datetime | None = None, bars: pd.DataFr
         after = bars[bars.index + pd.Timedelta(hours=1) <= end]
         if after.empty or after.index[-1] + pd.Timedelta(hours=1) < end - dt.timedelta(hours=1):
             continue  # data not in yet; try again next tick
-        p0 = (s.report or {}).get("gold_at_analysis")
+        before = bars[bars.index + pd.Timedelta(hours=1) <= s.event.release_utc]
+        p0 = float(before["close"].iloc[-1]) if len(before) else (s.report or {}).get("gold_at_analysis")
         p1 = float(after["close"].iloc[-1])
         ret = (p1 / p0 - 1) if p0 else None
         up = ret is not None and ret > 0
@@ -206,11 +211,11 @@ def due_events(db: Session, now: dt.datetime) -> list[CalendarEvent]:
     """Events inside their analysis window with no successful signal yet."""
     rows = db.execute(select(CalendarEvent).where(
         CalendarEvent.release_utc > now,
-        CalendarEvent.release_utc <= now + dt.timedelta(hours=2),
+        CalendarEvent.release_utc <= now + LEAD_TIME,
     )).scalars().all()
     out = []
     for r in rows:
-        # Only runs inside the window count: an early manual run must not replace the T-2h one.
+        # Only runs inside the window count: an early manual run must not replace the scheduled one.
         window_start = r.release_utc - LEAD_TIME - dt.timedelta(minutes=10)
         runs = db.execute(select(Signal).where(Signal.event_id == r.id, Signal.started_at >= window_start)).unique().scalars().all()
         ok = [s for s in runs if s.state != SignalState.FAILED]

@@ -64,7 +64,7 @@ function Login({ onLogin }) {
       <h1>Gold News AI</h1>
       <p className="muted">Administrator sign-in</p>
       <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
-      <input placeholder="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+      <PasswordInput placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
       <button className="primary">Sign in</button>
       {err && <p className="error">{err}</p>}
     </form>
@@ -85,15 +85,15 @@ function Overview() {
       <div className="card">
         <p><b>Next event:</b> {s.next_event ? `${s.next_event.key} at ${fmt(s.next_event.release_utc)}` : '—'}</p>
         <p><b>Last successful research run:</b> {fmt(s.last_successful_run)}</p>
-        <p><b>Push notifications:</b> {s.push_mode === 'fcm' ? 'Firebase' : 'phones check every 15 minutes (no Firebase configured)'}</p>
+        <p><b>Push notifications:</b> {s.push_mode === 'fcm' ? 'Firebase' : 'phones check every hour (no Firebase configured)'}</p>
       </div>
       {s.validation && (
         <div className="card">
-          <h3>Model validation</h3>
-          <p>Out-of-sample directional accuracy {pct(s.validation.overall_accuracy)} on {s.validation.n} releases (study run {fmt(s.validation.generated_at)}).</p>
-          <p>Event types allowed to publish BUY/SELL:{' '}
-            {Object.entries(s.validation.validated).filter(([, v]) => v).map(([k]) => k).join(', ') || <b>none: every signal is NO TRADE until forward results pass validation</b>}
-          </p>
+          <h3>Signal track record (study run {fmt(s.validation.generated_at)})</h3>
+          {s.validation.rule && <p>Direction rule: right on {pct(s.validation.rule.hit_rate)} of {s.validation.rule.n} release days since 2010
+            ({pct(s.validation.rule_since_2018)} since 2018).</p>}
+          {s.validation.trader_1h && <p>At the trader's entry (just before the release), 1 hour later: right {pct(s.validation.trader_1h.hit_rate)} of {s.validation.trader_1h.n} releases. <b>Close to a coin flip: users must use stops.</b></p>}
+          <p className="muted small">Research model alone, out of sample: {pct(s.validation.overall_accuracy)} on {s.validation.n} releases. It is tracked but does not decide signals.</p>
         </div>
       )}
     </>
@@ -253,15 +253,24 @@ function Settings() {
   const put = (body) => api('/admin/settings', { method: 'PUT', body }).then(() => { setMsg('Saved'); reload() }).catch((e) => setMsg(e.message))
   return (
     <div className="card">
-      <label>Minimum confidence to publish BUY/SELL: <b>{pct(s.min_confidence)}</b>
-        <input type="range" min="0.5" max="0.95" step="0.01" defaultValue={s.min_confidence} onMouseUp={(e) => put({ min_confidence: +e.target.value })} onTouchEnd={(e) => put({ min_confidence: +e.target.value })} />
-      </label>
-      <p className="muted small">This can only make publishing stricter. An event type that failed validation is always NO TRADE, whatever this is set to.</p>
+      <p className="muted small">Every signal is BUY or SELL. Its confidence is the measured hit rate of that call on past releases of the same type, shown even when below 50%.</p>
       <Toggle label="Publish signals automatically (off = every signal waits for you in the Signals tab)" v={s.auto_publish} on={(v) => put({ auto_publish: v })} />
-      <Toggle label="Notify users when research starts (2 hours before)" v={s.notify_research_started} on={(v) => put({ notify_research_started: v })} />
+      <Toggle label="Notify users when research starts (6 hours before)" v={s.notify_research_started} on={(v) => put({ notify_research_started: v })} />
       <Toggle label="Notify users when a signal is published" v={s.notify_new_signal} on={(v) => put({ notify_new_signal: v })} />
       {msg && <p className="note">{msg}</p>}
     </div>
+  )
+}
+
+function PasswordInput(props) {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="pw">
+      <input {...props} type={show ? 'text' : 'password'} />
+      <button type="button" className="eye" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} title={show ? 'Hide password' : 'Show password'}>
+        {show ? '🙈' : '👁'}
+      </button>
+    </span>
   )
 }
 
@@ -288,8 +297,8 @@ function Account() {
     <form className="card login" onSubmit={submit}>
       <h3>Change password</h3>
       <p className="muted small">At least 10 characters, not only digits.</p>
-      <input type="password" placeholder="Current password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
-      <input type="password" placeholder="New password" value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" />
+      <PasswordInput placeholder="Current password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
+      <PasswordInput placeholder="New password" value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" />
       <button className="primary">Change password</button>
       {msg && <p className="note">{msg}</p>}
     </form>

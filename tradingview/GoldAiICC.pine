@@ -1,0 +1,608 @@
+//@version=6
+// ============================================================================
+//  GoldAi ICC for TradingView: Indication -> Correction -> Continuation
+//
+//  An INDICATOR for manual trading: it marks the chart, it cannot place trades.
+//
+//  A port of mql5/Indicators/GoldAiTrader/GoldAiICC.mq5, itself a port of
+//  python/goldai/analysis/icc.py (the engine docs/18-ICC-BACKTEST-REPORT.md
+//  measured). Same rules, same order, same tie-breaks. Change one here and the
+//  backtest no longer describes what you see.
+//
+//  Put it on a 1-HOUR chart.
+//    4H    = markup (swings, indication, key level)
+//    1H    = entry  (correction lower high / higher low, trigger)
+//    Daily = trend on the panel only
+//  The 4H and Daily candles are built here from the chart's own 1H candles, at
+//  the boundaries TradingView uses, so they match its 4H and 1D charts of the
+//  same symbol. Only closed 1H candles are used.
+//
+//  Differences from the MT5 version (data and platform, not rules):
+//    - TradingView's gold feed is not your broker's: prices, candle times and
+//      therefore some swings differ a little from MT5.
+//    - Only the last "History to calculate" 1H candles are processed (default
+//      2,000, about 4 months). TradingView's free plan stops scripts that take
+//      too long ("script takes too long to calculate"); a full chart of history
+//      did. Older candles are skipped. The first ~2 weeks of the window are
+//      warm-up while swings form; everything near today is unaffected.
+//    - A signal's entry is the next 1H candle's open. Until that candle opens
+//      the plan is drawn from the signal candle's close and marked "estimate".
+// ============================================================================
+indicator("GoldAi ICC", overlay = true, max_labels_count = 200, max_lines_count = 100, max_boxes_count = 10)
+
+// ---------------------------------------------------------------- inputs
+string G_STRUCT = "Structure"
+int pivH4 = input.int(3, "4H swing strength (bars each side)", minval = 1, group = G_STRUCT)
+int pivH1 = input.int(3, "1H swing strength (bars each side)", minval = 1, group = G_STRUCT)
+int pivD1 = input.int(3, "Daily swing strength (bars each side)", minval = 1, group = G_STRUCT)
+int histBars = input.int(2000, "History to calculate (1H candles). Lower = faster", minval = 500, maxval = 10000, step = 500, group = G_STRUCT,
+     tooltip = "If TradingView says the script takes too long, lower this (e.g. 1500). 2000 = about 4 months.")
+
+string G_PLAN = "Trade plan"
+bool showTightSL = input.bool(false, "Also show the tight 1H stop (backtest: it lost money)", group = G_PLAN)
+bool showTP2 = input.bool(false, "Also show TP2, the next 4H level", group = G_PLAN)
+
+string G_DISP = "Display"
+int labelCount = input.int(16, "How many recent 4H swings get HH/HL/LH/LL labels", minval = 0, maxval = 60, group = G_DISP)
+bool showNTZ = input.bool(true, "Shade the no-trade zone when there is no setup", group = G_DISP)
+int showSignalHours = input.int(72, "Keep a fired signal's lines on the chart (hours)", minval = 1, group = G_DISP)
+bool showPanel = input.bool(true, "Show the status panel", group = G_DISP)
+
+string G_ALERT = "Alerts (need a paid TradingView plan)"
+bool alertInd = input.bool(true, "Alert on a 4H indication (do not enter yet)", group = G_ALERT)
+bool alertSig = input.bool(true, "Alert on an entry signal", group = G_ALERT)
+
+string G_COL = "Colours"
+color colBull = input.color(#3CB371, "Bullish", group = G_COL)
+color colBear = input.color(#FF6347, "Bearish", group = G_COL)
+color colKey = input.color(#1E90FF, "Key level", group = G_COL)
+color colStop = input.color(#FF0000, "Stop", group = G_COL)
+color colTarget = input.color(#32CD32, "Target", group = G_COL)
+color colNeutral = input.color(#808080, "Neutral", group = G_COL)
+
+// ------------------------------------------- engine constants: COPIED from ICCParams. Do not tune here.
+float SL_BUFFER_ATR = 0.10
+int ATR_PERIOD = 14
+int MAX_SETUP_H4_BARS = 30
+int SESSION_START_UTC = 7
+int SESSION_END_UTC = 21
+int HOUR_MS = 3600000
+int GAP_MS = 6 * 3600000
+int SKIP_BARS_AFTER_GAP = 4
+
+// ---------------------------------------------------------------- types
+type Bar
+    float o
+    float h
+    float l
+    float c
+    int t        // open time, ms UTC
+    int hiX      // chart bar_index of the 1H candle that made the high
+    int loX      // chart bar_index of the 1H candle that made the low
+    int firstH1  // index (in the 1H list) of the first 1H candle inside this bar
+
+type Swing
+    int idx        // index of the swing bar in its tracker's bar list
+    int x          // chart bar_index, for drawing
+    bool isHigh
+    float price    // wick extreme: labels and stops
+    float level    // body extreme: key levels and breaks
+    string lbl     // HH / LH / HL / LL / EQ, or "" for the first of its kind
+    bool broken = false
+
+type Tracker
+    int strength
+    array<Bar> bars
+    array<Swing> sw
+    bool hasH = false
+    bool hasL = false
+    float lastH = na
+    float lastL = na
+
+type Setup
+    bool active = false
+    bool buy = false
+    float key = na
+    float creator = na
+    int indTime = na
+    int keyX = na
+    int start = 0      // index (in the 1H list) of the first 1H candle of the indication 4H candle
+    int h4bars = 0
+    int serial = 0     // bumps on every new setup
+
+type Signal
+    bool buy
+    int sigTime    // close time of the trigger 1H candle, ms UTC
+    int sigX       // chart bar_index of the trigger 1H candle
+    float key
+    float creator
+    float lhLevel
+    float slT
+    float buf
+    float peak
+    int n4         // 4H swings known at the trigger
+    bool filled = false
+    float entryRef = na
+    float slW = na
+    float tp1 = na
+    float tp2 = na
+
+// ---------------------------------------------------------------- swings
+swingLabel(Tracker t, float price, bool isHigh) =>
+    bool has = isHigh ? t.hasH : t.hasL
+    float prev = isHigh ? t.lastH : t.lastL
+    string r = ""
+    if has
+        if price == prev
+            r := "EQ"
+        else if isHigh
+            r := price > prev ? "HH" : "LH"
+        else
+            r := price > prev ? "HL" : "LL"
+    r
+
+// bars[0..last] have been fed; detect the pivot `strength` bars back (strict both sides)
+method feed(Tracker t, Bar b) =>
+    t.bars.push(b)
+    int lastIdx = t.bars.size() - 1
+    int c = lastIdx - t.strength
+    if c >= t.strength
+        Bar bc = t.bars.get(c)
+        bool isH = true
+        bool isL = true
+        for k = c - t.strength to c + t.strength
+            if k != c
+                Bar bk = t.bars.get(k)
+                if not (bc.h > bk.h)
+                    isH := false
+                if not (bc.l < bk.l)
+                    isL := false
+        if isH
+            string lbH = swingLabel(t, bc.h, true)
+            t.lastH := bc.h
+            t.hasH := true
+            t.sw.push(Swing.new(c, bc.hiX, true, bc.h, math.max(bc.o, bc.c), lbH))
+        if isL
+            string lbL = swingLabel(t, bc.l, false)
+            t.lastL := bc.l
+            t.hasL := true
+            t.sw.push(Swing.new(c, bc.loX, false, bc.l, math.min(bc.o, bc.c), lbL))
+    true
+
+latestSwing(Tracker t, bool isHigh, int beforeIdx) =>
+    int res = -1
+    int k = t.sw.size() - 1
+    while k >= 0
+        Swing s = t.sw.get(k)
+        if s.isHigh == isHigh and (beforeIdx < 0 or s.idx < beforeIdx)
+            res := k
+            break
+        k -= 1
+    res
+
+// MS-2: up needs HH and HL; down needs LH and LL
+trendOf(Tracker t) =>
+    int hA = -1
+    int hB = -1
+    int lA = -1
+    int lB = -1
+    int k = t.sw.size() - 1
+    while k >= 0 and (hB < 0 or lB < 0)
+        Swing s = t.sw.get(k)
+        if s.isHigh
+            if hA < 0
+                hA := k
+            else if hB < 0
+                hB := k
+        else
+            if lA < 0
+                lA := k
+            else if lB < 0
+                lB := k
+        k -= 1
+    string r = "unknown"
+    if hB >= 0 and lB >= 0
+        bool hr = t.sw.get(hA).price > t.sw.get(hB).price
+        bool lr = t.sw.get(lA).price > t.sw.get(lB).price
+        r := hr and lr ? "UP (HH+HL)" : not hr and not lr ? "DOWN (LH+LL)" : "RANGING"
+    r
+
+// ---------------------------------------------------------------- state
+var Tracker tr1 = Tracker.new(pivH1, array.new<Bar>(), array.new<Swing>())
+var Tracker tr4 = Tracker.new(pivH4, array.new<Bar>(), array.new<Swing>())
+var Tracker trD = Tracker.new(pivD1, array.new<Bar>(), array.new<Swing>())
+var Setup setup = Setup.new()
+var array<Signal> sigs = array.new<Signal>()
+// running max high / min low of the 1H candles from setup.start, for the correction test
+var array<float> pmax = array.new<float>()
+var array<float> pmin = array.new<float>()
+var int pSerial = -1
+var float atr = na
+
+// ---------------------------------------------------------------- engine (port of run_icc)
+
+// I-1/I-2/I-7: a 4H close beyond the latest unbroken swing level
+indication(Bar b4) =>
+    bool ok = false
+    bool buy = false
+    float key = na
+    float creator = na
+    int keyX = na
+    int hi = latestSwing(tr4, true, -1)
+    int lo = latestSwing(tr4, false, -1)
+    if hi >= 0
+        Swing sh = tr4.sw.get(hi)
+        if not sh.broken and b4.c > sh.level
+            sh.broken := true
+            int cr = latestSwing(tr4, false, sh.idx)
+            if cr >= 0
+                ok := true
+                buy := true
+                key := sh.level
+                creator := tr4.sw.get(cr).price
+                keyX := sh.x
+    if not ok and lo >= 0
+        Swing sl = tr4.sw.get(lo)
+        if not sl.broken and b4.c < sl.level
+            sl.broken := true
+            int cr = latestSwing(tr4, true, sl.idx)
+            if cr >= 0
+                ok := true
+                buy := false
+                key := sl.level
+                creator := tr4.sw.get(cr).price
+                keyX := sl.x
+    [ok, buy, key, creator, keyX]
+
+// A closed 4H candle: track its swings, age the setup, look for an indication
+feed4(Bar b4) =>
+    tr4.feed(b4)
+    if setup.active
+        setup.h4bars := setup.h4bars + 1
+        if setup.h4bars > MAX_SETUP_H4_BARS
+            setup.active := false
+    [ok, buy, key, creator, keyX] = indication(b4)
+    if ok
+        setup.active := true
+        setup.buy := buy
+        setup.key := key
+        setup.creator := creator
+        setup.indTime := b4.t
+        setup.keyX := keyX
+        setup.start := b4.firstH1
+        setup.h4bars := 0
+        setup.serial := setup.serial + 1
+    ok
+
+// C-1/E-4: newest 1H swing after the indication that is a lower high (buys) /
+// higher low (sells) than the extreme before it
+correctionSwing() =>
+    int res = -1
+    int k = tr1.sw.size() - 1
+    while k >= 0
+        Swing s = tr1.sw.get(k)
+        if s.idx < setup.start
+            break
+        if s.isHigh == setup.buy and s.idx > setup.start
+            int off = s.idx - 1 - setup.start
+            if setup.buy ? s.price < pmax.get(off) : s.price > pmin.get(off)
+                res := k
+                break
+        k -= 1
+    res
+
+// _build_signal(), the part known at the trigger candle j
+makeSignal(int j, float lhLevel) =>
+    bool buy = setup.buy
+    float buf = SL_BUFFER_ATR * atr
+    int s0 = setup.start
+    Bar b0 = tr1.bars.get(s0)
+    float peak = buy ? b0.h : b0.l
+    int peakIdx = s0
+    if j > s0
+        for b = s0 + 1 to j
+            Bar x = tr1.bars.get(b)
+            if buy ? x.h > peak : x.l < peak
+                peak := buy ? x.h : x.l
+                peakIdx := b
+    Bar bp = tr1.bars.get(peakIdx)
+    float corr = buy ? bp.l : bp.h
+    if j > peakIdx
+        for b = peakIdx + 1 to j
+            Bar x = tr1.bars.get(b)
+            corr := buy ? math.min(corr, x.l) : math.max(corr, x.h)
+    Bar sb = tr1.bars.get(j)
+    Signal.new(buy, sb.t + HOUR_MS, sb.hiX, setup.key, setup.creator, lhLevel, buy ? corr - buf : corr + buf, buf, peak, tr4.sw.size())
+
+// _build_signal(), the part that needs the entry price: wide stop and targets
+finalize(Signal s, float e) =>
+    s.entryRef := e
+    float ext = s.creator
+    int k = s.n4 - 1
+    while k >= 0
+        Swing w = tr4.sw.get(k)
+        if s.buy ? not w.isHigh and w.price < e : w.isHigh and w.price > e
+            ext := w.price
+            break
+        k -= 1
+    s.slW := s.buy ? math.min(s.slT, ext - s.buf) : math.max(s.slT, ext + s.buf)
+    s.tp1 := s.buy ? (s.peak > e ? s.peak : na) : (s.peak < e ? s.peak : na)
+    float flo = s.buy ? math.max(e, s.peak) : math.min(e, s.peak)
+    float best = na
+    int i = math.max(0, s.n4 - 300)
+    while i < s.n4
+        Swing w = tr4.sw.get(i)
+        if s.buy and w.isHigh and w.level > flo and (na(best) or w.level < best)
+            best := w.level
+        if not s.buy and not w.isHigh and w.level < flo and (na(best) or w.level > best)
+            best := w.level
+        i += 1
+    s.tp2 := best
+    s
+
+px(float p) =>
+    str.tostring(p, format.mintick)
+
+signalMessage(Signal s) =>
+    float risk = math.abs(s.entryRef - s.slW)
+    float dir = s.buy ? 1.0 : -1.0
+    syminfo.ticker + " ICC " + (s.buy ? "BUY" : "SELL") + " signal at " + px(s.entryRef) + ". SL " + px(s.slW) + ". TP 1:2 " + px(s.entryRef + dir * 2.0 * risk) + " / 1:3 " + px(s.entryRef + dir * 3.0 * risk) + ". Check the chart."
+
+// ---------------------------------------------------------------- per-bar state
+var Bar cur4 = na
+var bool cur4Fed = true
+var Bar curD = na
+var bool curDFed = true
+var float atrSeed = 0.0
+var int atrSeedN = 0
+var int sinceGap = 1000000000
+var int prevTime = na
+var float prevClose = na
+var int lhIdx = -1
+
+bool isH1 = timeframe.period == "60"
+// Skip everything older than the window: this is what keeps the free plan's time limit happy
+bool inWindow = bar_index >= last_bar_index - histBars
+int t4Open = time("240")
+int t4Close = time_close("240")
+int tDOpen = time("D")
+int tDClose = time_close("D")
+int barClose = na(time_close) ? time + HOUR_MS : time_close
+
+// ---- signal alert: on the first tick of the candle after the trigger, when the entry price (its open) is known
+if isH1 and alertSig and barstate.isrealtime and sigs.size() > 0
+    Signal pend = sigs.last()
+    if not pend.filled and pend.sigX == bar_index - 1
+        alert(signalMessage(finalize(pend.copy(), open)), alert.freq_once_per_bar)
+
+// ---- the engine: one step per CLOSED 1H candle
+if isH1 and inWindow and barstate.isconfirmed
+    int j = tr1.bars.size()
+
+    // the previous candle's signal fills at this candle's open
+    if sigs.size() > 0
+        Signal ls = sigs.last()
+        if not ls.filled
+            finalize(ls, open)
+            ls.filled := true
+
+    // weekly-open bookkeeping (E-8)
+    if j > 0 and time - prevTime > GAP_MS
+        sinceGap := 0
+    else
+        sinceGap += 1
+
+    // 1H ATR, Wilder, seeded with the mean of the first 14 true ranges
+    if j > 0
+        float trueRange = math.max(high - low, math.max(math.abs(high - prevClose), math.abs(low - prevClose)))
+        if na(atr)
+            atrSeed += trueRange
+            atrSeedN += 1
+            if atrSeedN == ATR_PERIOD
+                atr := atrSeed / ATR_PERIOD
+        else
+            atr := (atr * (ATR_PERIOD - 1) + trueRange) / ATR_PERIOD
+
+    // higher-timeframe candles. A period whose last candle we never saw (a
+    // session break) is closed when the next period starts: that is the first
+    // 1H candle at or after its close time, as in the MT5 version.
+    int serialBefore = setup.serial
+    if not na(curD) and not curDFed and tDOpen != curD.t
+        trD.feed(curD)
+        curDFed := true
+    if not na(cur4) and not cur4Fed and t4Open != cur4.t
+        feed4(cur4)
+        cur4Fed := true
+
+    if na(curD) or tDOpen != curD.t
+        curD := Bar.new(open, high, low, close, tDOpen, bar_index, bar_index, j)
+        curDFed := false
+    else if not curDFed
+        if high > curD.h
+            curD.h := high
+            curD.hiX := bar_index
+        if low < curD.l
+            curD.l := low
+            curD.loX := bar_index
+        curD.c := close
+
+    if na(cur4) or t4Open != cur4.t
+        cur4 := Bar.new(open, high, low, close, t4Open, bar_index, bar_index, j)
+        cur4Fed := false
+    else if not cur4Fed
+        if high > cur4.h
+            cur4.h := high
+            cur4.hiX := bar_index
+        if low < cur4.l
+            cur4.l := low
+            cur4.loX := bar_index
+        cur4.c := close
+
+    if not curDFed and not na(tDClose) and barClose >= tDClose
+        trD.feed(curD)
+        curDFed := true
+    if not cur4Fed and not na(t4Close) and barClose >= t4Close
+        feed4(cur4)
+        cur4Fed := true
+
+    // 1H swings, then the setup
+    tr1.feed(Bar.new(open, high, low, close, time, bar_index, bar_index, j))
+    lhIdx := -1
+    if setup.active and not na(atr)
+        if pSerial != setup.serial
+            pmax.clear()
+            pmin.clear()
+            pSerial := setup.serial
+        while pmax.size() < j - setup.start + 1
+            Bar x = tr1.bars.get(setup.start + pmax.size())
+            float mx = x.h
+            float mn = x.l
+            if pmax.size() > 0
+                mx := math.max(pmax.last(), x.h)
+                mn := math.min(pmin.last(), x.l)
+            pmax.push(mx)
+            pmin.push(mn)
+
+        // INV-1: the creator is broken on a close
+        if setup.buy ? close < setup.creator : close > setup.creator
+            setup.active := false
+        else
+            int lh = correctionSwing()
+            lhIdx := lh
+            if lh >= 0 and j > 0
+                float lvl = tr1.sw.get(lh).level
+                bool crossed = setup.buy ? close > lvl and lvl >= prevClose : close < lvl and lvl <= prevClose
+                bool keyOk = setup.buy ? close > setup.key : close < setup.key
+                int hr = hour(barClose, "UTC")
+                bool inSession = hr >= SESSION_START_UTC and hr < SESSION_END_UTC
+                if crossed and keyOk and inSession and sinceGap >= SKIP_BARS_AFTER_GAP
+                    sigs.push(makeSignal(j, lvl))
+                    setup.active := false
+                    lhIdx := -1
+
+    if alertInd and setup.active and setup.serial != serialBefore
+        alert(syminfo.ticker + " 4H indication: " + (setup.buy ? "BUY" : "SELL") + " setup started at key " + px(setup.key) + ". Wait for the correction - do not enter yet.", alert.freq_once_per_bar_close)
+
+    prevTime := time
+    prevClose := close
+
+// ---------------------------------------------------------------- drawing
+var array<line> dLines = array.new<line>()
+var array<label> dLabels = array.new<label>()
+var array<box> dBoxes = array.new<box>()
+var table panel = table.new(position.top_right, 1, 1, bgcolor = color.new(color.gray, 85), border_width = 1)
+
+level(int x1, int x2, float p, color c, string st, int w, string txt) =>
+    dLines.push(line.new(x1, p, x2, p, xloc.bar_index, extend.none, c, st, w))
+    dLabels.push(label.new(x2, p, txt + "  " + px(p), xloc.bar_index, yloc.price, color(na), label.style_label_left, c, size.small))
+    true
+
+rrText(float e, float sl, float tp) =>
+    float risk = math.abs(e - sl)
+    risk <= 0 ? "" : "1:" + str.tostring(math.abs(tp - e) / risk, "0.0")
+
+drawPlan(Signal s, int x1, int x2, bool fired, bool estimate) =>
+    color dirCol = s.buy ? colBull : colBear
+    string side = s.buy ? "BUY" : "SELL"
+    string entryTxt = fired ? side + " SIGNAL - entry" + (estimate ? " (estimate: fills at next open)" : "") : side + " if 1H closes " + (s.buy ? "above" : "below")
+    level(x1, x2, s.entryRef, dirCol, line.style_solid, 2, entryTxt)
+    // the plan: stop beyond the 4H swing, targets at 1:2 and 1:3 of that risk
+    float risk = math.abs(s.entryRef - s.slW)
+    float dir = s.buy ? 1.0 : -1.0
+    level(x1, x2, s.slW, colStop, line.style_solid, 2, "SL beyond 4H swing ($" + str.tostring(risk, "0.00") + ")")
+    if risk > syminfo.mintick
+        level(x1, x2, s.entryRef + dir * 2.0 * risk, colTarget, line.style_solid, 2, "TP 1:2 (+$" + str.tostring(2.0 * risk, "0.00") + ")")
+        level(x1, x2, s.entryRef + dir * 3.0 * risk, colTarget, line.style_dotted, 1, "TP 1:3 (+$" + str.tostring(3.0 * risk, "0.00") + ")")
+    if showTightSL and math.abs(s.slW - s.slT) > syminfo.mintick
+        level(x1, x2, s.slT, colStop, line.style_dotted, 1, "SL tight 1H ($" + str.tostring(math.abs(s.entryRef - s.slT), "0.00") + ")")
+    if not na(s.tp1)
+        level(x1, x2, s.tp1, colNeutral, line.style_dotted, 1, "Indication peak - price may stall here  " + rrText(s.entryRef, s.slW, s.tp1))
+    if showTP2 and not na(s.tp2)
+        level(x1, x2, s.tp2, colNeutral, line.style_dotted, 1, "TP2 next 4H level  " + rrText(s.entryRef, s.slW, s.tp2))
+    true
+
+if barstate.islast
+    for l in dLines
+        l.delete()
+    dLines.clear()
+    for lb in dLabels
+        lb.delete()
+    dLabels.clear()
+    for bx in dBoxes
+        bx.delete()
+    dBoxes.clear()
+
+    string txt = ""
+    if not isH1
+        txt := "GoldAi ICC works on the 1-hour chart.\nChange the chart timeframe to 1h."
+    else if tr1.bars.size() < 200 or tr4.bars.size() < 20
+        txt := "GoldAi ICC: not enough 1H history on this chart yet."
+    else
+        Bar lastB = tr1.bars.last()
+        int nowT = lastB.t + HOUR_MS
+        int right = lastB.hiX + 12
+
+        // HH / HL / LH / LL on the last N 4H swings
+        int k = math.max(0, tr4.sw.size() - labelCount)
+        while k < tr4.sw.size()
+            Swing s = tr4.sw.get(k)
+            if s.lbl != ""
+                bool bull = s.lbl == "HH" or s.lbl == "HL"
+                color c = s.lbl == "EQ" ? colNeutral : bull ? colBull : colBear
+                dLabels.push(label.new(s.x, s.price, s.lbl, xloc.bar_index, yloc.price, color(na), s.isHigh ? label.style_label_down : label.style_label_up, c, size.normal))
+            k += 1
+
+        // a recent fired signal keeps its lines for showSignalHours
+        bool showingSignal = false
+        if sigs.size() > 0
+            Signal ls = sigs.last()
+            if nowT - ls.sigTime <= showSignalHours * HOUR_MS
+                Signal p = ls
+                bool estimate = false
+                if not ls.filled
+                    // trigger candle just closed: the fill candle has not opened yet
+                    estimate := ls.sigX == bar_index
+                    p := finalize(ls.copy(), estimate ? close : open)
+                drawPlan(p, ls.sigX, right, true, estimate)
+                dLabels.push(label.new(ls.sigX + 1, p.entryRef, "", xloc.bar_index, yloc.price, p.buy ? colBull : colBear, p.buy ? label.style_triangleup : label.style_triangledown, size = size.small))
+                showingSignal := true
+
+        if setup.active
+            string side = setup.buy ? "buys above" : "sells below"
+            level(setup.keyX, right, setup.key, colKey, line.style_solid, 2, "KEY LEVEL (4H indication) - " + side)
+            level(setup.keyX, right, setup.creator, colNeutral, line.style_dashed, 1, "Setup INVALID if 1H closes " + (setup.buy ? "below" : "above"))
+            if lhIdx >= 0 and not showingSignal
+                Swing lw = tr1.sw.get(lhIdx)
+                Signal plan = makeSignal(tr1.bars.size() - 1, lw.level)
+                finalize(plan, lw.level)
+                drawPlan(plan, lw.x, right, false, false)
+        else if showNTZ and not showingSignal
+            int hi = latestSwing(tr4, true, -1)
+            int lo = latestSwing(tr4, false, -1)
+            if hi >= 0 and lo >= 0
+                Swing sh = tr4.sw.get(hi)
+                Swing sl = tr4.sw.get(lo)
+                if sh.level > sl.level
+                    dBoxes.push(box.new(math.min(sh.x, sl.x), sh.level, right, sl.level, colNeutral, 1, line.style_dotted, extend.none, xloc.bar_index, color.new(colNeutral, 92)))
+                    dLabels.push(label.new(right, sh.level, "NO-TRADE ZONE - wait for a 4H close outside", xloc.bar_index, yloc.price, color(na), label.style_label_left, colNeutral, size.small))
+
+        // the panel: what stage the setup is in, in words
+        txt := "GoldAi ICC  |  " + syminfo.ticker + "  |  Daily: " + trendOf(trD) + "  |  4H: " + trendOf(tr4) + "\n"
+        if setup.active
+            string sd = setup.buy ? "BUY" : "SELL"
+            string inv = (setup.buy ? "below " : "above ") + px(setup.creator)
+            if lhIdx < 0
+                txt += sd + " setup: 4H indication done (key " + px(setup.key) + "). Waiting for the CORRECTION on 1H.\nDo NOT trade the indication. Invalid if 1H closes " + inv + ".\n"
+            else
+                txt += sd + " setup: correction formed. ENTRY when a 1H candle closes " + (setup.buy ? "above " : "below ") + px(tr1.sw.get(lhIdx).level) + ".\nInvalid if 1H closes " + inv + ". Expires in " + str.tostring(MAX_SETUP_H4_BARS - setup.h4bars) + " 4H candles.\n"
+        else
+            txt += "No setup. Waiting for a 4H candle to CLOSE beyond the latest swing (indication).\n"
+        if sigs.size() > 0
+            Signal ls = sigs.last()
+            txt += "Last signal: " + (ls.buy ? "BUY " : "SELL ") + str.format_time(ls.sigTime, "yyyy-MM-dd HH:mm", "UTC") + " UTC at " + (ls.filled ? px(ls.entryRef) : "next open") + "\n"
+        txt += "Backtest 2026 on MT5 gold (48 trades): SL 4H swing + TP 1:2 won 50%, avg +0.50R; 1:3 won 35%, avg +0.39R.\nTypical stop ~$110 a 0.01 lot; trades often need days. NOT a proven edge. Analysis only - you decide."
+
+    if showPanel
+        panel.cell(0, 0, txt, text_color = chart.fg_color, text_halign = text.align_left, text_size = size.small)
+    else
+        panel.cell(0, 0, "")

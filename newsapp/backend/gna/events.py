@@ -17,7 +17,7 @@ UTC = dt.timezone.utc
 DATA = Path(__file__).parent / "data"
 
 # How far before the release the signal is produced (SRS §6).
-LEAD_TIME = dt.timedelta(hours=2)
+LEAD_TIME = dt.timedelta(hours=6)  # signal published 6 hours before the release
 
 
 class EventType(str, Enum):

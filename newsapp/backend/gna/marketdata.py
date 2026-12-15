@@ -36,6 +36,21 @@ SYMBOLS = {
     "vix": "^VIX",
 }
 
+# Confirming markets (all free on the same endpoint, daily since 2009).
+EXTRA_SYMBOLS = {
+    "silver": "SI=F",      # COMEX silver
+    "miners": "GDX",       # gold miners ETF
+    "tip": "TIP",          # inflation-protected Treasuries ETF
+    "ief": "IEF",          # 7-10y Treasuries ETF (TIP/IEF = breakeven proxy)
+    "oil": "CL=F",         # WTI crude
+    "spx": "^GSPC",        # S&P 500
+    "eurusd": "EURUSD=X",
+    "usdjpy": "JPY=X",
+    "fedfut": "ZQ=F",      # 30-day Fed funds futures (100 - implied rate)
+    "us2y_fut": "ZT=F",    # 2-year Treasury note futures
+    "gld": "GLD",          # SPDR gold ETF (volume = flows/attention)
+}
+
 
 class MarketDataError(RuntimeError):
     """Raised when a source fails. Callers must turn this into NO TRADE."""
@@ -101,3 +116,34 @@ def parse_chart(symbol: str, interval: str, payload: dict) -> Bars:
     if frame.empty:
         raise MarketDataError(f"{symbol}: no bars in range")
     return Bars(symbol, interval, frame, dt.datetime.now(dt.timezone.utc))
+
+
+def load_panel(start: dt.datetime, end: dt.datetime, client: httpx.Client | None = None):
+    """Every daily series the engine uses, as a MarketPanel. Core series must load;
+    a failed confirming market is left out (its features become 'not available')."""
+    from gna.engine.features import MarketPanel, daily_by_ny_date
+
+    own = client is None
+    client = client or httpx.Client(timeout=30, headers=HEADERS)
+    try:
+        core = {k: fetch_bars(sym, start, end, "1d", client) for k, sym in SYMBOLS.items()}
+        extra, failed = {}, []
+        for k, sym in EXTRA_SYMBOLS.items():
+            try:
+                b = fetch_bars(sym, start, end, "1d", client)
+            except MarketDataError:
+                failed.append(sym)
+                continue
+            if k == "gld":
+                extra["gld_volume"] = daily_by_ny_date(b.frame, "volume")
+            else:
+                extra[k] = daily_by_ny_date(b.frame)
+    finally:
+        if own:
+            client.close()
+    g = core["gold"].frame.copy()
+    g.index = [ts.tz_convert("America/New_York").date() for ts in g.index]
+    g = g[~g.index.duplicated(keep="last")].sort_index()
+    panel = MarketPanel(*(daily_by_ny_date(core[k].frame) for k in ("gold", "dxy", "us10y", "us3m", "vix")),
+                        extra=extra, gold_ohlc=g)
+    return panel, failed

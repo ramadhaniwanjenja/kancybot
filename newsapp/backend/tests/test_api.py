@@ -122,8 +122,8 @@ def test_withheld_signals_are_invisible_and_publish_works(client):
 def test_settings_bounds(client):
     make_admin()
     h = login(client, "admin@example.com", "admin-pass-123")
-    assert client.put("/api/admin/settings", json={"min_confidence": 0.3}, headers=h).status_code == 422
-    assert client.put("/api/admin/settings", json={"min_confidence": 0.7}, headers=h).json()["min_confidence"] == 0.7
+    assert client.put("/api/admin/settings", json={"auto_publish": "maybe"}, headers=h).status_code == 422
+    assert client.put("/api/admin/settings", json={"auto_publish": False}, headers=h).json()["auto_publish"] is False
 
 
 def test_login_rate_limit(client):

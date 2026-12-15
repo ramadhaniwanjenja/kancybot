@@ -37,5 +37,21 @@ void main() {
     expect(pending.canSeeSignals, isFalse);
     final admin = Me.fromJson({'id': 2, 'email': 'x@b.c', 'name': 'X', 'role': 'ADMIN', 'status': 'APPROVED'});
     expect(admin.canSeeSignals, isTrue);
+    expect(admin.isAdmin, isTrue);
+    expect(pending.isAdmin, isFalse);
+  });
+
+  test('signal move type and admin user parsing', () {
+    final s = SignalSummary.fromJson({
+      'id': 3, 'event_key': 'NFP-20270108', 'event_type': 'NFP', 'event_title': 'Nonfarm Payrolls', 'decision': 'SELL',
+      'confidence_status': 'MEASURED', 'confidence': 0.46, 'release_utc': '2027-01-08T13:30:00Z',
+      'report': {'move': {'kind': 'wick'}},
+    });
+    expect(s.confidenceLabel, '46% CONFIDENCE');
+    expect(s.moveLabel, 'Likely wick (spike, then reversal)');
+    final u = AdminUser.fromJson({'id': 5, 'email': 'p@q.r', 'name': 'P', 'role': 'USER', 'status': 'PENDING',
+        'created_at': '2026-12-15T10:00:00Z', 'last_login_at': null});
+    expect(u.status, 'PENDING');
+    expect(u.lastLoginAt, isNull);
   });
 }

@@ -74,7 +74,7 @@ class StatusChip extends StatelessWidget {
       'UNDER_REVIEW' => ('Under review', neutralColor),
       'FAILED' => ('No signal: research failed', sellColor),
       'RELEASED' => ('Released', neutralColor),
-      _ => ('Signal 2h before release', neutralColor),
+      _ => ('Signal 6h before release', neutralColor),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -82,4 +82,38 @@ class StatusChip extends StatelessWidget {
       child: Text(label, style: TextStyle(color: color, fontSize: 12)),
     );
   }
+}
+
+/// Password box with an eye button to show or hide what was typed.
+class PasswordField extends StatefulWidget {
+  final TextEditingController controller;
+  final String label;
+  final String? helper;
+  final ValueChanged<String>? onSubmitted;
+  final List<String>? autofillHints;
+  const PasswordField(this.controller, {super.key, this.label = 'Password', this.helper, this.onSubmitted, this.autofillHints});
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _hidden = true;
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: widget.controller,
+        obscureText: _hidden,
+        autocorrect: false,
+        enableSuggestions: false,
+        autofillHints: widget.autofillHints,
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          helperText: widget.helper,
+          suffixIcon: IconButton(
+            icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            tooltip: _hidden ? 'Show password' : 'Hide password',
+            onPressed: () => setState(() => _hidden = !_hidden),
+          ),
+        ),
+      );
 }

@@ -2,11 +2,13 @@
 
 The phone needs to reach the backend over **HTTPS** at an address that does not change. Two free ways:
 
-| | A. Free cloud server (recommended) | B. Your own PC + free tunnel (for testing) |
+| | A. Free cloud server | B. Your own PC + free ngrok tunnel (**running now**) |
 |---|---|---|
 | Cost | $0 (Oracle Cloud "Always Free"; needs a card for identity, never charged) | $0 |
-| Runs when your PC is off | Yes | No: the 2-hour signals stop |
-| Address | Fixed, free: `yourname.duckdns.org` | Changes every time the tunnel restarts |
+| Runs when your PC is off | Yes | No: no signals while the PC is off or asleep |
+| Address | Fixed, free: `yourname.duckdns.org` | Fixed, free: `sleek-chess-demanding.ngrok-free.dev` |
+| Limits | None that matter | 20,000 requests and 1 GB a month (enough for about 12–15 phones) |
+| Status | Oracle had no free capacity in Dec 2026; retry later | Running, starts at boot |
 
 ---
 
@@ -65,27 +67,38 @@ sudo systemctl restart gold-news-ai
 
 ---
 
-## B. Your own PC + free tunnel (testing)
-```bash
-cd ~/projects/KancyGold/newsapp/backend
-PYTHONPATH= .venv/bin/uvicorn gna.main:app --port 8000          # terminal 1
-# terminal 2: free HTTPS tunnel (download cloudflared from github.com/cloudflare/cloudflared/releases)
-cloudflared tunnel --url http://localhost:8000
-```
-cloudflared prints an address like `https://random-words.trycloudflare.com`. Type it in the app under
-**Sign in → Server**. It changes every time cloudflared restarts.
+## B. Your own PC + free ngrok tunnel (what runs now)
+
+This is set up and running. Everything about it (the fixed address, the free limits, counting requests,
+everyday commands, fixing problems) is in **[09-RUNNING-ON-YOUR-PC.md](09-RUNNING-ON-YOUR-PC.md)**.
+
+To set it up again on another PC:
+1. Install the backend (see "Local development" below) and ngrok (`ngrok.com/download`, free account).
+2. `ngrok config add-authtoken YOUR_TOKEN`
+3. Copy the two service files from `~/.config/systemd/user/` (`gold-news-ai.service`,
+   `gold-news-ai-ngrok.service`) and change the address in the ngrok one to your own free static domain
+   (ngrok dashboard → **Domains**).
+4. `systemctl --user daemon-reload && systemctl --user enable --now gold-news-ai gold-news-ai-ngrok`
+5. `loginctl enable-linger $USER` so they start at boot without logging in.
+
+Never also run `ngrok http …` by hand with the same address. Only one can hold it.
 
 ---
 
 ## The Android app (APK)
 
 ### Install on a phone
-1. Copy `gold-news-ai-1.0.0.apk` to the phone (USB, Google Drive, WhatsApp to yourself…).
+
+**Updating from 1.0.0:** just install 1.1.0 over it (same signing key). You stay signed in and the server
+address is kept.
+
+1. Copy `gold-news-ai-1.1.0.apk` (from `newsapp/release/`) to the phone (USB, Google Drive, WhatsApp to yourself…).
 2. Tap it. Android asks to **allow installs from this source**: allow it for that app (Files, Drive…).
 3. Open **Gold News AI**. Tap **Server** at the bottom of the sign-in screen and enter your address
-   (e.g. `https://goldnewsai.duckdns.org`). It is saved; you only do this once.
+   **only the address**, with nothing after it: `https://sleek-chess-demanding.ngrok-free.dev`. It is saved, so
+   you only do this once. (If you paste an address ending in `/admin`, the app now removes that part.)
 4. **Create an account**, or sign in. New users see *Waiting for approval* until the admin approves them
-   in the dashboard (**Users → approve**).
+   in the app's **Admin** tab (**Users → Waiting → Approve**) or in the web dashboard.
 5. Allow notifications when asked.
 
 ### Build it yourself
@@ -102,7 +115,7 @@ With `API_BASE` built in, users don't have to type the server address.
 updates over the current app; users would have to uninstall first. Never commit or share them.
 
 ### Optional: instant push with Firebase (free)
-Without Firebase the app checks every 15 minutes, which is enough for signals made 2 hours ahead.
+Without Firebase the app checks every hour, which is enough for signals made 6 hours ahead.
 For instant push:
 1. **console.firebase.google.com → Add project** (Analytics off) → **Add app → Android**, package
    `com.goldnewsai.gold_news_ai`.

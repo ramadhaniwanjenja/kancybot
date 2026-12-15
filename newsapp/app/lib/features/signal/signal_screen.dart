@@ -38,26 +38,39 @@ class _Body extends StatelessWidget {
     final sources = (r['sources'] as List? ?? []).cast<Map>();
     final lean = (r['research_lean'] as Map?) ?? {};
     final validation = (r['validation'] as Map?) ?? {};
+    final warnings = _lines(r['warnings']);
+    final votes = (r['votes'] as Map?) ?? {};
+    final rule = (validation['rule'] as Map?)?[s.decision] as Map?;
+    final tw = (validation['trader_window'] as Map?)?['1h'] as Map?;
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text(s.eventTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      Text('Release ${fmtLocal(s.release)}${s.generatedAt != null ? ' · analysed ${fmtLocal(s.generatedAt!)}' : ''}',
+      Text('News at ${fmtLocal(s.release)}${s.generatedAt != null ? ' · analysed ${fmtLocal(s.generatedAt!)}' : ''}',
           style: const TextStyle(color: neutralColor)),
       const SizedBox(height: 16),
       Text(s.decisionLabel, style: TextStyle(color: c, fontSize: 40, fontWeight: FontWeight.w900)),
       Text(s.confidenceLabel.toUpperCase(), style: TextStyle(color: s.confidence == null ? neutralColor : c, fontWeight: FontWeight.w700)),
-      if (s.bias != null) Text('Bias: ${s.bias}', style: const TextStyle(color: neutralColor)),
+      if (s.confidence != null && s.confidence! < 0.5)
+        const Text('Below 50%: this call has been wrong more often than right.', style: TextStyle(color: sellColor)),
+      if (s.moveLabel != null) Text(s.moveLabel!, style: const TextStyle(color: gold, fontWeight: FontWeight.w600)),
+      if (votes.isNotEmpty)
+        Text('${votes['up']} checks point UP · ${votes['down']} point DOWN', style: const TextStyle(color: neutralColor)),
       const SizedBox(height: 14),
       Text(s.summary ?? '', style: const TextStyle(fontSize: 15)),
       const SizedBox(height: 10),
-      _Box('Expected scenario', [r['expected_scenario']?.toString() ?? '—']),
-      for (final sec in sections) _Section(sec['title'] ?? '', _lines(sec['lines']), initiallyExpanded: sec['id'] == 'expectations'),
+      if (warnings.isNotEmpty) _Box('Be careful', warnings, color: sellColor),
+      _Box('Signal holds if', [r['expected_scenario']?.toString() ?? '—']),
+      for (final sec in sections)
+        _Section(sec['title'] ?? '', _lines(sec['lines']), initiallyExpanded: sec['id'] == 'move' || sec['id'] == 'entry'),
       _Section('Alternative scenarios', [for (final x in scenarios) '${x['name']}: ${x['condition']}. ${x['reaction']}']),
-      _Section('Model research lean (not a signal)', [
-        lean['p_up'] == null ? 'Model not available.' : 'Model probability that gold rises: ${((lean['p_up'] as num) * 100).round()}%.',
-        '${lean['note'] ?? ''}',
-        if (validation['n'] != null)
-          'Tested on ${validation['n']} past ${ev['type']} releases: right ${((validation['accuracy'] ?? 0) * 100).round()}% of the time '
-              '(always guessing the usual direction: ${((validation['base_accuracy'] ?? 0) * 100).round()}%).',
+      _Section('Track record', [
+        if (rule != null && rule['n'] != null)
+          '${rule['hits']} of ${rule['n']} past ${ev['type']} ${s.decision} calls were right '
+              '(confidence ${((s.confidence ?? 0) * 100).round()}% after adjusting for sample size).',
+        if (tw != null && tw['n'] != null)
+          'Entry just before the news, 1 hour later: right ${((tw['hit_rate'] ?? 0) * 100).round()}% of ${tw['n']} releases.',
+        lean['p_up'] == null
+            ? 'Statistical model: not available.'
+            : 'Statistical model (research only): ${((lean['p_up'] as num) * 100).round()}% chance gold closes higher. ${lean['note'] ?? ''}',
       ]),
       _Section('Data sources', [
         for (final x in sources)
@@ -65,10 +78,12 @@ class _Body extends StatelessWidget {
               '${(x['note'] ?? '').toString().isNotEmpty ? ' (${x['note']})' : ''}',
         for (final p in _lines(r['problems'])) 'Problem: $p',
       ]),
-      if (s.outcome != null) _Box('What happened', [
-        'Gold ${(s.outcome!.goldReturn ?? 0) >= 0 ? 'rose' : 'fell'} ${((s.outcome!.goldReturn ?? 0) * 100).abs().toStringAsFixed(2)}% '
-            'from the analysis to 2 hours after the release.',
-      ]),
+      if (s.outcome != null)
+        _Box('What happened', [
+          'Gold ${(s.outcome!.goldReturn ?? 0) >= 0 ? 'rose' : 'fell'} ${((s.outcome!.goldReturn ?? 0) * 100).abs().toStringAsFixed(2)}% '
+              'from just before the news to 2 hours after.',
+          if (s.outcome!.decisionCorrect != null) s.outcome!.decisionCorrect! ? 'The signal was RIGHT.' : 'The signal was WRONG.',
+        ]),
       const SizedBox(height: 16),
       Text(r['disclaimer']?.toString() ?? 'This is a research estimate, not a guarantee or an instruction to trade.',
           style: const TextStyle(color: neutralColor, fontSize: 12)),
@@ -79,15 +94,16 @@ class _Body extends StatelessWidget {
 class _Box extends StatelessWidget {
   final String title;
   final List<String> lines;
-  const _Box(this.title, this.lines);
+  final Color color;
+  const _Box(this.title, this.lines, {this.color = gold});
   @override
   Widget build(BuildContext context) => Card(
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(color: gold, fontWeight: FontWeight.w700)),
+            Text(title, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            for (final l in lines) Text(l),
+            for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(l)),
           ]),
         ),
       );

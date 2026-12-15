@@ -33,6 +33,7 @@ class Api {
       final req = switch (method) {
         'POST' => http.post(uri, headers: headers, body: jsonEncode(body ?? {})),
         'PATCH' => http.patch(uri, headers: headers, body: jsonEncode(body ?? {})),
+        'PUT' => http.put(uri, headers: headers, body: jsonEncode(body ?? {})),
         _ => http.get(uri, headers: headers),
       };
       r = await req.timeout(const Duration(seconds: 25));
@@ -42,7 +43,13 @@ class Api {
     final data = r.body.isEmpty ? null : jsonDecode(utf8.decode(r.bodyBytes));
     if (r.statusCode >= 400) {
       final d = data is Map ? data['detail'] : null;
-      throw ApiException(r.statusCode, d is String ? d : 'Request failed (${r.statusCode})');
+      // FastAPI field errors come as a list: show the first one in plain words.
+      final msg = d is String
+          ? d
+          : (d is List && d.isNotEmpty && d.first is Map)
+              ? '${(d.first as Map)['msg']}'.replaceFirst('String should have', 'Must have')
+              : 'Request failed (${r.statusCode})';
+      throw ApiException(r.statusCode, msg);
     }
     return data;
   }
@@ -76,6 +83,31 @@ class Api {
           .map((e) => SignalSummary.fromJson(e))
           .toList();
   Future<Performance> performance() async => Performance.fromJson(await _call('GET', '/performance'));
+
+  Future<void> changePassword(String current, String next) async {
+    final j = await _call('POST', '/me/password', body: {'current_password': current, 'new_password': next});
+    await Store.setToken(j['token']); // the old token stops working when the password changes
+  }
+
+  // ---- admin (the server refuses these for anyone who is not an admin)
+  Future<List<AdminUser>> adminUsers({String? status}) async =>
+      ((await _call('GET', '/admin/users', query: {'status': ?status})) as List)
+          .map((e) => AdminUser.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// approve, reject, suspend, reactivate, deactivate, reset-access, delete.
+  /// Returns the temporary password for reset-access, otherwise null.
+  Future<String?> adminUserAction(int id, String action) async {
+    final j = await _call('POST', '/admin/users/$id/$action');
+    return j is Map ? j['temporary_password'] as String? : null;
+  }
+
+  Future<Map<String, dynamic>> adminStatus() async => ((await _call('GET', '/admin/status')) as Map).cast<String, dynamic>();
+  Future<Map<String, dynamic>> adminSettings() async =>
+      ((await _call('GET', '/admin/settings')) as Map).cast<String, dynamic>();
+  Future<Map<String, dynamic>> adminSaveSettings(Map<String, dynamic> body) async =>
+      ((await _call('PUT', '/admin/settings', body: body)) as Map).cast<String, dynamic>();
+  Future<void> adminRunResearch(String eventKey) => _call('POST', '/admin/research/$eventKey');
 }
 
 final api = Api();

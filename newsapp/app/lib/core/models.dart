@@ -13,6 +13,21 @@ class Me {
         status = j['status'],
         notificationsEnabled = j['notifications_enabled'] ?? true;
   bool get canSeeSignals => status == 'APPROVED' || role == 'ADMIN';
+  bool get isAdmin => role == 'ADMIN';
+}
+
+class AdminUser {
+  final int id;
+  final String email, name, role, status;
+  final DateTime? createdAt, lastLoginAt;
+  AdminUser.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        email = j['email'],
+        name = j['name'],
+        role = j['role'],
+        status = j['status'],
+        createdAt = _dt(j['created_at']),
+        lastLoginAt = _dt(j['last_login_at']);
 }
 
 class EventItem {
@@ -74,7 +89,16 @@ class SignalSummary {
         report = (j['report'] as Map?)?.cast<String, dynamic>();
 
   String get decisionLabel => switch (decision) { 'BUY' => 'BUY GOLD', 'SELL' => 'SELL GOLD', _ => 'NO TRADE' };
-  String get confidenceLabel => confidence == null ? 'No confidence: not validated' : '${(confidence! * 100).round()}% CONFIDENCE';
+  String get confidenceLabel => confidence == null ? 'No confidence figure' : '${(confidence! * 100).round()}% CONFIDENCE';
+
+  /// 'sustained', 'wick', 'choppy' or null (older signals).
+  String? get moveKind => (report?['move'] as Map?)?['kind'] as String?;
+  String? get moveLabel => switch (moveKind) {
+        'sustained' => 'Likely sustained move',
+        'wick' => 'Likely wick (spike, then reversal)',
+        'choppy' => 'Likely choppy, two-way',
+        _ => null,
+      };
 }
 
 class Performance {

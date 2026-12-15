@@ -3,3 +3,7 @@
 .cache/
 *.sqlite3
 *.pkl
+
+# The engine's data files (schedules, FOMC dates, study results) must be committed;
+# the repo root ignores every data/ folder.
+!gna/data/

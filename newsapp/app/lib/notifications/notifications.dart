@@ -31,7 +31,8 @@ void backgroundDispatcher() {
       final fresh = await api.feed(since);
       for (final s in fresh) {
         final tail = s.confidence != null ? '${(s.confidence! * 100).round()}% confidence' : (s.headline ?? '');
-        await showLocal(s.id, 'NEW GOLD SIGNAL: ${s.decisionLabel}', '${s.eventType}: $tail');
+        final move = s.moveLabel != null ? ' · ${s.moveLabel}' : '';
+        await showLocal(s.id, 'GOLD ${s.decision}: ${s.eventType}', '$tail$move');
       }
       if (fresh.isNotEmpty) await Store.setLastSeen(fresh.last.publishedAt!.toUtc().toIso8601String());
       return true;
@@ -44,9 +45,11 @@ void backgroundDispatcher() {
 Future<void> startSignalChecks() async {
   await Workmanager().initialize(backgroundDispatcher);
   await Workmanager().registerPeriodicTask(_task, _task,
-      frequency: const Duration(minutes: 15),
+      // Hourly: signals arrive 6 hours early, and each check is one request against the
+      // free tunnel's monthly allowance (see docs/09-RUNNING-ON-YOUR-PC.md).
+      frequency: const Duration(hours: 1),
       constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep);
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update);
 }
 
 Future<void> stopSignalChecks() => Workmanager().cancelByUniqueName(_task);

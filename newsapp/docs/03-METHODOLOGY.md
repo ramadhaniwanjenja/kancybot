@@ -1,51 +1,79 @@
-# Forecasting methodology
+# How a signal is decided
 
-## What is being predicted
+## Timing
 
-*Will gold be higher 2 hours after the release than at the signal time (2 hours before)?* A yes/no question
-per release. The daily study uses the release-day close vs the previous close as a 16-year proxy, because
-only ~2 years of free hourly gold data exist.
+| When | What happens |
+|---|---|
+| Release − 6 h | Research starts (users get "AI research in progress" if that setting is on) |
+| Release − 6 h + ~1 min | The signal is published: **BUY or SELL**, confidence %, expected move type |
+| Release − 1 min | The trader enters (this is what the app is designed around) |
+| Release + 2 h 15 min | The outcome is recorded: gold from **just before the release** to **2 h after** |
 
-## Why this is hard (and what the evidence says)
+Every 5 minutes the scheduler checks for an event inside its 6-hour window with no successful run, and
+retries a failed run up to 3 times.
 
-At T−2h the actual number is unknown. Gold reacts to the **surprise** (actual minus consensus), and the
-consensus is by definition the market's best guess. So predicting direction before the release means
-predicting the surprise's sign, plus how gold will interpret it. Markets are built to make that a coin flip.
-The study (`05-STUDY-REPORT.md`) confirms it with this data: 50.1% out of sample.
+## Step by step
 
-## Pipeline (SRS §11)
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | Collect | 21 free sources: gold daily and hourly, 15 confirming markets, BLS data, the consensus feed, the Cleveland Fed nowcast, official schedules. Each is timestamped and marked ok/failed | `pipeline.collect()` |
+| 2 | Validate | Gold missing, or older than 72 h → research **FAILED**, nothing published. Any other source missing → its check is skipped and the report says so. Nothing is ever filled in | `analyse()` |
+| 3 | Expectations | Consensus forecast vs previous print vs 6-month average | `frameworks.py` |
+| 4 | Economics | What a hot or cool print means for the Fed, yields and the dollar | `frameworks.py` |
+| 5 | Gold now | Trend vs the 50-day average, 20-day support and resistance, volatility regime | `analyse()` |
+| 6 | **The 16 checks** | Each measured fact from the week before votes UP or DOWN (see below) | `features.reversal_votes()` |
+| 7 | **Direction** | More UP votes → **BUY**, more DOWN → **SELL**, a tie → BUY (gold rose on 53% of release days) | `analyse()` |
+| 8 | **Confidence** | The measured hit rate of *this* call (event type + direction) on past releases, adjusted toward 50% for sample size | `study.signal_rule()` |
+| 9 | **Move type** | Sustained / wick / choppy, from past release days of the same type in the same volatility regime, plus the typical $ range and spike | `_move_outlook()` |
+| 10 | Entry advice | Don't chase if gold already ran more than the usual first-hour move; the typical spike against you; when the signal stops applying | `analyse()` |
+| 11 | Warnings | Weak agreement (≤ 2 votes apart), extreme volatility, stale data, already priced in, and **always** the record at the real entry | `analyse()` |
+| 12 | Record | Outcome 2 h after the release, and whether BUY/SELL was right | `service.record_outcomes()` |
 
-| # | Step | Implementation |
-|---|---|---|
-| 1 | Data collection | `pipeline.collect()`: every source timestamped and status-tagged |
-| 2 | Data validation | freshness checks; FAILED if gold is missing; "not available" if anything else is |
-| 3 | Economic analysis | `frameworks.py`: per-event components and transmission to rates and the dollar |
-| 4 | Event-specific forecasting | features include that event's own data trend; one model with event effects (per-event models were tested and were worse) |
-| 5 | Gold market analysis | trend, 20-day support/resistance, volatility regime, DXY, yields, VIX |
-| 6 | Historical patterns | the previous same-event reaction, and the walk-forward record per event type |
-| 7 | Scenarios | bullish / bearish / mixed, tied to the consensus figure |
-| 8 | Contradiction check | factors split into up vs down; validation record; "priced in?"; what could make it wrong |
-| 9 | Probability calibration | only via the measured out-of-sample hit rate (`Gate`) |
-| 10 | Final decision | rule list in `01-ARCHITECTURE.md` §Stage F |
-| 11 | Report generation | structured JSON shown by the app in expandable sections |
-| 12 | Performance recording | `Outcome` rows ~2 h after each release: decision correctness and shadow-model correctness |
+## The 16 checks, and why they are read "backwards"
 
-## Validation rules
+| Group | Checks |
+|---|---|
+| Gold itself | 5-day return; distance from the 50-day average |
+| Dollar | Dollar index, EUR/USD, USD/JPY (5 days) |
+| Rates | 10-year yield (5 d), 3-month bill (20 d), Fed funds futures implied rate (20 d), 2-year note futures (5 d) |
+| Inflation | TIP vs IEF breakeven proxy (5 d), the last print vs its 6-month trend, Cleveland Fed core-CPI nowcast vs last month |
+| Related markets | Silver, gold miners (GDX), crude oil, S&P 500 (5 days) |
 
-* Chronological walk-forward only: refit each January, test that year. Training, validation and test never
-  overlap in time.
-* Per event type: NFP, CPI, PPI and FOMC are scored separately.
-* Metrics: directional accuracy, precision/recall, Brier score and log loss vs a no-skill forecast
-  (training-period base rate), a calibration table, selective accuracy at several confidence margins, a
-  binomial p-value, and year-by-year (regime) accuracy.
-* Gate: Brier better than no-skill **and** p < 0.05/4. The 4 is a Bonferroni correction for four event types.
-* Confidence shown to users = measured hit rate at the publishing margin. The admin minimum can only raise
-  the bar.
+The textbook says, for example, "dollar up → gold down". On **release days** since 2010 that textbook
+reading was right only **46%** of the time. The *opposite* reading was right **54%** (57.5% since 2018):
+gold has tended to **undo the previous week's pressure when the news hits**. So each check votes the way
+gold actually reacted. The report lists each fact in plain words, for example *"US dollar index rose 1.1%
+this week"*, under "Checks pointing UP".
 
-## How it improves over time
+## The confidence number
 
-Each published report stores the model's lean (`signals.model_p_up`), and each outcome stores whether that
-lean was right (`outcomes.shadow_correct`). Re-running `python -m gna.research.study` adds the new year
-to the walk-forward. The gate opens for an event type only when the full out-of-sample record passes.
-Upgrading the data (historical consensus, spot XAUUSD minute bars, ALFRED vintages) slots into
-`features.py` without touching the app.
+```
+confidence = (right calls + 10) / (all calls + 20)
+```
+
+Example: NFP BUY was right on 62 of 106 past NFP releases where the rule said BUY.
+(62 + 10) / (106 + 20) = **57%**. The "+10 / +20" pulls small samples toward 50%, so a lucky streak in a
+few cases cannot show as 80%. The % is shown as it is, **even below 50%**. For example PPI SELL shows
+**46%**, and the app adds "this call has been wrong more often than right".
+
+## What the % does NOT cover
+
+It is measured on **release day close vs the previous close**. That is 16 years of daily data, which is
+long enough to measure. Your trade is entry **1 minute before** the news. For that window only 2 years of free
+hourly data exist (82 releases). There the rule was right **54% after 1 hour** and **50% after 4 hours**,
+which is no better than a coin flip with this sample. The app states this on every signal.
+
+## The statistical model (kept for research)
+
+A walk-forward logistic regression (refit each January, tested 2015–2026) is still run and tracked. Out of
+sample it scored **50.0%** with all 10 core inputs, **47.9%** with all 21 inputs, and **51.0%** as
+gradient boosting. None beat a coin flip, so the model **does not decide** signals. Its probability is shown
+under *Track record*, and each outcome records whether it was right (`shadow_correct`), so it is
+re-tested as data accumulates.
+
+## Keeping it honest over time
+
+* Re-run `python -m gna.research.study` monthly. Every confidence % and move profile is recomputed from
+  the latest data, and the app shows the new numbers from the next signal on.
+* Every published signal gets an outcome. **History → Performance** in the app shows the live record.
+* Nothing in a report is invented. A missing number is shown as "not available".

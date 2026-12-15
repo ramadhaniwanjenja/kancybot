@@ -19,19 +19,21 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from gna.engine.features import FEATURES
+from gna.engine.features import MODEL_FEATURES
 
 EVENTS = ["NFP", "CPI", "PPI", "FOMC"]
 
 
-def make_model(c: float = 0.1) -> Pipeline:
+def make_model(c: float = 0.1, features: list[str] | None = None) -> Pipeline:
+    features = features or MODEL_FEATURES
     num = Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())])
     cat = OneHotEncoder(categories=[EVENTS], handle_unknown="ignore")
-    pre = ColumnTransformer([("num", num, FEATURES), ("cat", cat, ["event"])])
+    pre = ColumnTransformer([("num", num, features), ("cat", cat, ["event"])])
     return Pipeline([("pre", pre), ("lr", LogisticRegression(alpha=1.0 / c, max_iter=1000))])
 
 
-def walk_forward(df: pd.DataFrame, first_test_year: int, min_train: int = 150) -> pd.DataFrame:
+def walk_forward(df: pd.DataFrame, first_test_year: int, min_train: int = 150,
+                 features: list[str] | None = None) -> pd.DataFrame:
     """Refit each January on everything before it; predict that year only.
 
     Train, validation and test are separated by time, never shuffled, so no
@@ -44,9 +46,10 @@ def walk_forward(df: pd.DataFrame, first_test_year: int, min_train: int = 150) -
         train, test = df[df["year"] < year], df[df["year"] == year]
         if len(train) < min_train or test.empty:
             continue
-        model = make_model().fit(train[FEATURES + ["event"]], train["up"].astype(int))
+        cols = (features or MODEL_FEATURES) + ["event"]
+        model = make_model(features=features).fit(train[cols], train["up"].astype(int))
         t = test.copy()
-        t["p_up"] = model.predict_proba(test[FEATURES + ["event"]])[:, 1]
+        t["p_up"] = model.predict_proba(test[cols])[:, 1]
         t["base_rate"] = train["up"].mean()  # the no-skill forecast
         out.append(t)
     return pd.concat(out) if out else pd.DataFrame()
@@ -155,3 +158,30 @@ class Gate:
                 0.10,
             )
         return cls(validated, margin, evidence)
+
+
+# ---------------------------------------------------------------- calibration
+
+@dataclass
+class Calibration:
+    """Platt scaling fitted on OUT-OF-SAMPLE walk-forward predictions.
+
+    Turns the model's raw probability into "how often were calls like this right".
+    With a weak model this pulls every probability towards ~50%, which is the honest
+    answer: the confidence the app shows is never more certain than the record.
+    """
+
+    a: float = 1.0
+    b: float = 0.0
+
+    def __call__(self, p: float) -> float:
+        p = min(max(p, 1e-6), 1 - 1e-6)
+        z = self.a * math.log(p / (1 - p)) + self.b
+        return 1 / (1 + math.exp(-z))
+
+    @classmethod
+    def fit(cls, pred: pd.DataFrame) -> "Calibration":
+        p = np.clip(pred["p_up"].to_numpy(float), 1e-6, 1 - 1e-6)
+        x = np.log(p / (1 - p)).reshape(-1, 1)
+        lr = LogisticRegression(max_iter=1000).fit(x, pred["up"].astype(int))
+        return cls(float(lr.coef_[0][0]), float(lr.intercept_[0]))

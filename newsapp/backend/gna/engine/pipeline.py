@@ -5,9 +5,10 @@
 
 Rules that cannot be bent:
   * nothing is invented: a missing number is shown as missing
-  * BUY/SELL only for an event type that passed out-of-sample validation
-    (gna/data/study_results.json); otherwise the decision is NO TRADE
-  * a confidence percentage is only shown when it is a MEASURED hit rate
+  * every signal is BUY or SELL; its confidence is the MEASURED hit rate of the
+    direction rule for this event type and direction (gna/data/study_results.json),
+    which can be below 50% - it is shown as it is
+  * the record at the trader's real entry (just before the release) is always shown
   * if gold prices cannot be fetched the research is FAILED and nothing is published
 """
 from __future__ import annotations
@@ -21,8 +22,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from gna import blsdata, calendar_feed, marketdata
-from gna.engine.features import FEATURES, MarketPanel, daily_by_ny_date, data_trend, market_features
+from gna import blsdata, calendar_feed, marketdata, nowcast
+from gna.engine.features import (
+    MODEL_FEATURES, MarketPanel, data_trend, market_features, nowcast_gap, reversal_votes,
+)
 from gna.engine.frameworks import FRAMEWORKS, Component, Framework
 from gna.engine.model import make_model
 from gna.events import NY, Event, EventType
@@ -30,7 +33,8 @@ from gna.events import NY, Event, EventType
 DATA = Path(__file__).resolve().parents[1] / "data"
 STUDY = DATA / "study_results.json"
 
-MAX_GOLD_AGE = dt.timedelta(hours=3)
+MAX_GOLD_AGE = dt.timedelta(hours=3)     # older: warn
+DEAD_GOLD_AGE = dt.timedelta(hours=72)   # older: the feed is broken, publish nothing
 VIX_ABNORMAL = 40.0
 VOL_ABNORMAL_MULT = 2.5
 
@@ -57,6 +61,7 @@ class Inputs:
     gold_hourly: pd.DataFrame | None = None
     series: dict[str, pd.Series] = field(default_factory=dict)
     feed: calendar_feed.FeedEvent | None = None
+    nowcasts: dict = field(default_factory=dict)
     sources: list[Source] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
 
@@ -68,14 +73,16 @@ def collect(event: Event, now: dt.datetime, cache_dir: Path | None = None) -> In
     iso = now.isoformat()
     # Market data
     try:
-        start = now - dt.timedelta(days=500)
-        s = {}
-        for k, sym in marketdata.SYMBOLS.items():
-            b = marketdata.fetch_bars(sym, start, now)
-            s[k] = daily_by_ny_date(b.frame)
+        inp.panel, failed = marketdata.load_panel(now - dt.timedelta(days=500), now)
+        for k, sym in {**marketdata.SYMBOLS, **marketdata.EXTRA_SYMBOLS}.items():
+            ser = getattr(inp.panel, k, None) if k in marketdata.SYMBOLS else inp.panel.extra.get(
+                "gld_volume" if k == "gld" else k)
+            ok = sym not in failed and ser is not None and len(ser)
             inp.sources.append(Source(f"Yahoo Finance {sym} daily", marketdata.YAHOO_URL.format(symbol=sym), iso,
-                                      str(s[k].index[-1]), "ok"))
-        inp.panel = MarketPanel(s["gold"], s["dxy"], s["us10y"], s["us3m"], s["vix"])
+                                      str(ser.index[-1]) if ok else None, "ok" if ok else "failed",
+                                      "" if ok else "confirming market unavailable: its check is skipped"))
+            if not ok:
+                inp.problems.append(f"Confirming market {sym} unavailable")
     except marketdata.MarketDataError as exc:
         inp.problems.append(f"Daily market data unavailable: {exc}")
         inp.sources.append(Source("Yahoo Finance daily bars", "query1.finance.yahoo.com", iso, None, "failed", str(exc)))
@@ -110,38 +117,43 @@ def collect(event: Event, now: dt.datetime, cache_dir: Path | None = None) -> In
     except calendar_feed.FeedError as exc:
         inp.problems.append(f"Consensus forecasts unavailable: {exc}")
         inp.sources.append(Source("Weekly economic calendar feed", calendar_feed.FEEDS[0], iso, None, "failed", str(exc)))
+    try:
+        inp.nowcasts = nowcast.fetch(cache_dir)
+        inp.sources.append(Source("Cleveland Fed inflation nowcast (CPI, core CPI)", nowcast.URL.split("?")[0], iso,
+                                  max((r[0] for rows in inp.nowcasts.values() for r in rows if r[1] is not None),
+                                      default=None).__str__(), "ok"))
+    except nowcast.NowcastError as exc:
+        inp.problems.append(str(exc))
+        inp.sources.append(Source("Cleveland Fed inflation nowcast", nowcast.URL.split("?")[0], iso, None, "failed", str(exc)))
     inp.sources.append(Source("Official release schedule (BLS / Federal Reserve)",
                               "https://www.bls.gov/schedule/ , https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
                               iso, "2026-12-15", "ok", "stored in gna/data, checked against the weekly feed"))
     return inp
 
 
-# ------------------------------------------------------------------ gate
+# ------------------------------------------------------------------ the measured record
 
 @dataclass
-class GateInfo:
-    validated: bool
-    margin: float
-    n: int | None
-    accuracy: float | None
-    base_accuracy: float | None
-    brier_skill: float | None
-    p_value: float | None
-    hit_rate_at_margin: float | None
-    generated_at: str | None
+class Record:
+    """What the study measured for this event type (from gna/data/study_results.json)."""
+    generated_at: str | None = None
+    rule: dict = field(default_factory=dict)       # per direction: n, hits, hit_rate, confidence
+    rule_all: dict = field(default_factory=dict)    # whole rule, every event type
+    trader_window: dict = field(default_factory=dict)
+    profile: dict = field(default_factory=dict)
+    model_accuracy: float | None = None
+    model_n: int | None = None
 
 
-def load_gate(event: EventType, path: Path = STUDY) -> GateInfo:
+def load_record(event: EventType, path: Path = STUDY) -> Record:
     if not path.exists():
-        return GateInfo(False, 0.1, None, None, None, None, None, None, None)
+        return Record()
     r = json.loads(path.read_text())
-    ev = r["per_event"].get(event.value, {})
-    margin = r["gate"]["min_margin"].get(event.value, 0.1)
-    sel = ev.get("selective", {}).get(str(margin), {})
-    return GateInfo(
-        bool(r["gate"]["validated"].get(event.value)), margin, ev.get("n"), ev.get("accuracy"),
-        ev.get("base_accuracy"), ev.get("brier_skill"), ev.get("p_value"), sel.get("accuracy"), r.get("generated_at"),
-    )
+    sr = r.get("signal_rule", {})
+    return Record(r.get("generated_at"), sr.get("per_event", {}).get(event.value, {}), sr.get("all", {}),
+                  sr.get("trader_window", {}), r.get("profiles", {}).get(event.value, {}),
+                  r.get("per_event", {}).get(event.value, {}).get("accuracy"),
+                  r.get("per_event", {}).get(event.value, {}).get("n"))
 
 
 # ------------------------------------------------------------------ helpers
@@ -187,7 +199,8 @@ class Analysis:
     report: dict
 
 
-def analyse(inp: Inputs, gate: GateInfo, min_confidence: float = 0.6, model=None) -> Analysis:
+def analyse(inp: Inputs, rec: Record | None = None, model=None) -> Analysis:
+    rec = rec or Record()
     ev, now = inp.event, inp.now
     fw: Framework = FRAMEWORKS[ev.type]
     if inp.panel is None or inp.gold_hourly is None or inp.gold_hourly.empty:
@@ -198,6 +211,8 @@ def analyse(inp: Inputs, gate: GateInfo, min_confidence: float = 0.6, model=None
     gold_now = float(inp.gold_hourly["close"].iloc[-1])
     gold_bar_end = inp.gold_hourly.index[-1] + pd.Timedelta(hours=1)
     gold_age = now - gold_bar_end.to_pydatetime()
+    if gold_age > DEAD_GOLD_AGE:
+        raise ResearchFailed(f"Gold price data is {gold_age.days} days old: the price feed is not updating")
 
     # ---- Stage A: expectations
     comps = []
@@ -272,82 +287,87 @@ def analyse(inp: Inputs, gate: GateInfo, min_confidence: float = 0.6, model=None
         {"name": "Mixed / in line", "condition": "Close to forecast, or components disagree", "reaction": fw.mixed_means},
     ]
 
-    # ---- shadow model (research only unless validated)
-    p_up = None
-    row = pd.DataFrame([{**mf, "data_trend": dtrend, "prev_reaction": np.nan, "event": ev.type.value}])
-    if model is not None:
-        p_up = float(model.predict_proba(row[FEATURES + ["event"]])[:, 1][0])
+    # ---- the direction rule: 16 checks, each read the way gold has actually reacted
+    feats = {**mf, "data_trend": dtrend, "nowcast_gap": nowcast_gap(ev, inp.series, inp.nowcasts)}
+    votes = reversal_votes(feats)
+    ups = [t for _, t, v in votes if v > 0]
+    downs = [t for _, t, v in votes if v < 0]
+    score = len(ups) - len(downs)
 
-    # ---- Stage E: cross-check
-    lean_up = p_up is not None and p_up >= 0.5
-    lean_known = p_up is not None and abs(p_up - 0.5) >= 0.02
-    # (description of the measured fact, True if it points UP for gold)
-    evidence = [
-        (f"Gold {'rose' if mf['gold_ret_5d'] > 0 else 'fell'} {abs(mf['gold_ret_5d']) * 100:.1f}% over 5 days (short-term momentum)",
-         mf["gold_ret_5d"] > 0),
-        (f"Gold is {'above' if mf['gold_vs_ma50'] > 0 else 'below'} its 50-day average ({_pct(mf['gold_vs_ma50'])})",
-         mf["gold_vs_ma50"] > 0),
-        (f"US dollar index {'fell' if mf['dxy_ret_5d'] < 0 else 'rose'} {abs(mf['dxy_ret_5d']) * 100:.1f}% this week",
-         mf["dxy_ret_5d"] < 0),
-        (f"10-year yield {'fell' if mf['us10y_chg_5d'] < 0 else 'rose'} {abs(mf['us10y_chg_5d']) * 100:.0f} bp this week",
-         mf["us10y_chg_5d"] < 0),
-        (f"Short-term rates {'fell' if mf['us3m_chg_20d'] < 0 else 'rose'} {abs(mf['us3m_chg_20d']) * 100:.0f} bp in a month "
-         f"({'more' if mf['us3m_chg_20d'] < 0 else 'fewer'} Fed cuts priced)", mf["us3m_chg_20d"] < 0),
+    p_up = None
+    if model is not None:
+        row = pd.DataFrame([{**mf, "data_trend": dtrend, "prev_reaction": np.nan, "event": ev.type.value}])
+        p_up = float(model.predict_proba(row[MODEL_FEATURES + ["event"]])[:, 1][0])
+
+    if score != 0:
+        lean_up, tie_note = score > 0, None
+    else:  # a tie: gold's long-run upward drift decides, as in the study
+        lean_up, tie_note = True, ("The checks were evenly split, so the call follows gold's long-run tendency to "
+                                   "rise on release days (53% of releases since 2010).")
+    decision = "BUY" if lean_up else "SELL"
+
+    side = rec.rule.get(decision, {})
+    confidence = side.get("confidence")
+    status = "MEASURED" if confidence is not None else "UNMEASURED"
+    if confidence is None:
+        confidence = 0.5  # no study on file: say so instead of inventing a number
+
+    # ---- what kind of move to expect
+    regime = "high" if math.isfinite(vol_med) and mf["gold_vol_20d"] > vol_med else "low"
+    move = _move_outlook(rec.profile, regime, gold_now)
+
+    # ---- warnings (the signal is still given; these say why to be careful)
+    warnings: list[str] = []
+    if now >= ev.release_utc:
+        warnings.append("The event has already been released: this signal is late.")
+    if gold_age > MAX_GOLD_AGE:
+        warnings.append(f"Gold price data is {gold_age.total_seconds() / 3600:.1f} h old.")
+    if mf["vix_level"] > VIX_ABNORMAL or (math.isfinite(vol_med) and mf["gold_vol_20d"] > VOL_ABNORMAL_MULT * vol_med):
+        warnings.append("Markets are in an extreme-volatility state: moves can be far larger than usual.")
+    if priced_in:
+        warnings.append("Gold already moved unusually far this week; part of the news may be priced in.")
+    if abs(score) <= 2:
+        warnings.append(f"Weak agreement: only {abs(score)} more check(s) on one side than the other.")
+    tw = rec.trader_window.get("1h", {})
+    if tw.get("n"):
+        warnings.append(f"At your entry (just before the release) this rule was right {_pct_plain(tw['hit_rate'])} of "
+                        f"the time one hour later, over the last {tw['n']} releases: close to a coin flip. "
+                        "Size positions small and always use a stop.")
+
+    entry = [
+        "Enter only if the price has not already run far in the signal's direction since this signal was sent "
+        + (f"(more than about ${move['typical_1h_usd']:,.0f}, the usual first-hour move)." if move.get("typical_1h_usd")
+           else "."),
+        "Spreads widen and price can spike both ways in the first seconds after the release.",
+        (f"Typical spike against you within 4 hours: about ${move['typical_adverse_usd']:,.0f}. A stop closer than "
+         "that is often hit by noise." if move.get("typical_adverse_usd") else
+         "Use a stop beyond the usual release-day spike."),
+        "If the actual number lands strongly against the signal (see the scenarios), the signal no longer applies.",
     ]
-    if math.isfinite(dtrend):
-        evidence.append((f"Recent {fw.components[0].label} prints running {'cool' if dtrend < 0 else 'hot'} "
-                         f"({dtrend:+.1f} sd vs trend)", dtrend < 0))
-    bullish = [t for t, up in evidence if up]
-    bearish = [t for t, up in evidence if not up]
-    supporting = bullish if lean_up else bearish
-    contradicting = bearish if lean_up else bullish
+
+    side_txt = (f"{side.get('hits')} of {side.get('n')} past {ev.type.value} {decision} calls were right"
+                if side.get("n") else "no history on file")
+    headline = f"{decision} GOLD: {int(round(confidence * 100))}% confidence"
+    summary = (f"{len(ups)} of {len(ups) + len(downs)} checks point {'UP' if lean_up else 'DOWN'} for gold. "
+               f"Confidence {int(round(confidence * 100))}% = how often this call was right on past "
+               f"{ev.type.value} release days ({side_txt}, adjusted toward 50% for sample size). "
+               + " ".join(x for x in (tie_note, move["headline"]) if x))
+    expected = scenarios[0]["condition"] if lean_up else scenarios[1]["condition"]
+
+    how = [
+        "Each check is a measured market fact from the week before the release.",
+        "On release days gold has tended to REVERSE the previous week's pressure: after a strong-dollar week, for "
+        "example, it more often rose. So each fact is read the way gold actually reacted, not the textbook way.",
+        f"Track record of this rule on every release since 2010: {_pct_plain(rec.rule_all.get('hit_rate'))} of "
+        f"{rec.rule_all.get('n', 0)} release days (gold's close vs the previous close).",
+        "The percentage is a history, not a promise. Below 50% means this call has more often been wrong than right.",
+    ]
     challenge = [
-        f"Validation: {'passed' if gate.validated else 'NOT passed'}. Out of sample since 2015 the model called "
-        f"{ev.type.value} days right {_pct_plain(gate.accuracy)} of the time over {gate.n or 0} releases "
-        f"(always guessing the usual direction: {_pct_plain(gate.base_accuracy)}).",
-        "Is the outcome already priced in? " + ("Possibly: gold moved unusually far this week." if priced_in else
-                                               "No unusual move this week."),
+        f"The research model alone called {ev.type.value} days right {_pct_plain(rec.model_accuracy)} of the time "
+        f"over {rec.model_n or 0} out-of-sample releases (no proven skill).",
         "Could the Fed read differ from the headline? Yes. " + fw.cautions[0],
         *[f"Risk: {c}" for c in fw.cautions[1:]],
     ]
-
-    # ---- Stage F: decision
-    reasons: list[str] = []
-    decision, confidence, status = "NO_TRADE", None, "VALIDATED" if gate.validated else "UNVALIDATED"
-    if now >= ev.release_utc:
-        reasons.append("The event has already been released.")
-    if gold_age > MAX_GOLD_AGE:
-        reasons.append(f"Gold price data is stale ({gold_age.total_seconds() / 3600:.1f} h old).")
-    if mf["vix_level"] > VIX_ABNORMAL or (math.isfinite(vol_med) and mf["gold_vol_20d"] > VOL_ABNORMAL_MULT * vol_med):
-        reasons.append("Market conditions are abnormal (very high volatility).")
-    if not gate.validated:
-        reasons.append("Insufficient historical validation: in testing on past releases, signals for this event were "
-                       "no better than a coin flip.")
-    if p_up is None:
-        reasons.append("The model could not be evaluated.")
-    if not reasons:
-        margin = abs(p_up - 0.5)
-        measured = gate.hit_rate_at_margin
-        if margin < gate.margin or measured is None or measured < min_confidence:
-            reasons.append("Confidence is below the validated minimum threshold.")
-        elif len(contradicting) > len(supporting):
-            reasons.append("Evidence is conflicting: more indicators disagree with the signal than support it.")
-        else:
-            decision = "BUY" if lean_up else "SELL"
-            confidence = measured
-
-    bias = "Neutral" if not lean_known else ("Bullish lean" if lean_up else "Bearish lean")
-    if decision == "NO_TRADE":
-        headline = f"NO TRADE: {reasons[0].rstrip('.')}"
-        summary = ("No trade is recommended for this release. " + " ".join(reasons) +
-                   " The research below explains what the release could mean for gold.")
-        expected = ("No direction is predicted. " + (
-            f"Watch {key['label']} against the forecast of {_fmt(key['forecast'], key['unit'])}."
-            if key["forecast"] is not None else "No consensus forecast is available."))
-    else:
-        headline = f"{decision} GOLD: {int(round(confidence * 100))}% measured hit rate"
-        summary = f"The model leans {'up' if lean_up else 'down'} and this event type passed validation."
-        expected = scenarios[0]["condition"] if lean_up else scenarios[1]["condition"]
 
     report = {
         "event": {"type": ev.type.value, "title": ev.type.title, "release_utc": ev.release_utc.isoformat(),
@@ -356,37 +376,82 @@ def analyse(inp: Inputs, gate: GateInfo, min_confidence: float = 0.6, model=None
         "decision": decision,
         "confidence": confidence,
         "confidence_status": status,
-        "bias": bias,
+        "bias": "Bullish" if lean_up else "Bearish",
         "headline": headline,
         "summary": summary,
         "expected_scenario": expected,
-        "no_trade_reasons": reasons,
+        "warnings": warnings,
+        "no_trade_reasons": [],
+        "votes": {"up": len(ups), "down": len(downs), "no_data": sum(1 for _, _, v in votes if v == 0)},
+        "move": move,
         "components": comps,
         "sections": [
+            {"id": "move", "title": "Expected move", "lines": move["lines"]},
+            {"id": "entry", "title": "Before you enter (1 minute before the news)", "lines": entry},
+            {"id": "supporting", "title": f"Checks pointing {'UP' if lean_up else 'DOWN'} (for the signal)",
+             "lines": (ups if lean_up else downs) or ["None."]},
+            {"id": "contradicting", "title": f"Checks pointing {'DOWN' if lean_up else 'UP'} (against the signal)",
+             "lines": (downs if lean_up else ups) or ["None."]},
+            {"id": "how", "title": "How the call is made", "lines": how},
             {"id": "expectations", "title": "What the market expects", "lines": lines_a},
             {"id": "economics", "title": "What it means for the economy and the Fed", "lines": lines_b},
             {"id": "gold", "title": "Gold market right now", "lines": lines_c},
-            {"id": "supporting", "title": ("Evidence supporting the signal" if decision != "NO_TRADE"
-                                           else "Factors pointing UP for gold"),
-             "lines": (supporting if decision != "NO_TRADE" else bullish) or ["None."]},
-            {"id": "contradicting", "title": ("Evidence against the signal" if decision != "NO_TRADE"
-                                              else "Factors pointing DOWN for gold"),
-             "lines": (contradicting if decision != "NO_TRADE" else bearish) or ["None."]},
             {"id": "risks", "title": "What could make this wrong", "lines": challenge},
         ],
         "scenarios": scenarios,
         "research_lean": {
             "p_up": p_up,
-            "note": "Shown for research and tracked against the outcome. It is not a signal: this model has not "
-                    "shown skill on past releases.",
+            "note": "The statistical model's probability that gold closes higher. Tracked for research; it has not "
+                    "shown skill on past releases, so it does not decide the signal.",
         },
-        "validation": asdict(gate),
+        "validation": {"rule": rec.rule, "rule_all": rec.rule_all, "trader_window": rec.trader_window,
+                       "generated_at": rec.generated_at},
         "sources": [asdict(s) for s in inp.sources],
         "problems": inp.problems,
         "gold_at_analysis": gold_now,
-        "disclaimer": "This is a research estimate, not a guarantee or an instruction to trade.",
+        "disclaimer": "This is a research estimate based on past behaviour, not a guarantee or an instruction to trade.",
     }
     return Analysis(decision, confidence, status, p_up, headline, report)
+
+
+def _move_outlook(profile: dict, regime: str, gold: float) -> dict:
+    """Sustained move, wick (spike and reverse) or choppy, from past release days of this type."""
+    p = profile.get(regime) or profile.get("all")
+    intr = profile.get("intraday", {})
+    if not p:
+        return {"kind": "unknown", "headline": "", "lines": ["No reaction history on file."]}
+    trend = p["trend_up"] + p["trend_down"]
+    options = {"sustained": trend, "wick": p["wick"], "choppy": p["mixed"]}
+    kind = max(options, key=options.get)
+    names = {"sustained": "a sustained one-way move", "wick": "a spike then a reversal (wick / liquidity sweep)",
+             "choppy": "a choppy two-way day"}
+    rng = p["median_range_pct"] * gold
+    out = {
+        "kind": kind, "regime": regime, "shares": {k: round(v, 3) for k, v in options.items()},
+        "typical_range_usd": round(rng, 0),
+        "typical_1h_usd": round(intr["median_abs_1h_pct"] * gold, 0) if intr.get("median_abs_1h_pct") else None,
+        "typical_adverse_usd": round(max(abs(intr.get("median_max_down_pct", 0)), intr.get("median_max_up_pct", 0)) * gold, 0)
+        if intr else None,
+        "headline": f"Most likely move type: {names[kind]} ({options[kind]:.0%} of similar days).",
+    }
+    lines = [
+        f"Most likely: {names[kind]}. On past release days of this type in {regime}-volatility conditions "
+        f"(n={p['n']}): sustained move {trend:.0%} (up {p['trend_up']:.0%}, down {p['trend_down']:.0%}), "
+        f"wick/sweep {p['wick']:.0%}, choppy {p['mixed']:.0%}.",
+        f"Typical release-day range: about {p['median_range_pct']:.1%} (${rng:,.0f} at today's price).",
+    ]
+    if intr:
+        lines.append(f"After the release (last {intr['n']} releases, hourly data): the first hour's direction held or "
+                     f"grew by 4 hours {intr['held_4h']:.0%} of the time and fully reversed {intr['reversed_4h']:.0%}. "
+                     f"Typical first-hour move ${out['typical_1h_usd']:,.0f}, typical 4-hour move "
+                     f"${intr['median_abs_4h_pct'] * gold:,.0f}.")
+    if kind == "wick":
+        lines.append("Wick days often trap traders who chase the first spike: waiting for the spike to fade can "
+                     "give a better entry.")
+    elif kind == "sustained":
+        lines.append("On sustained-move days the first direction tends to last: a trailing stop can help.")
+    out["lines"] = lines
+    return out
 
 
 def _pct_plain(x: float | None) -> str:
@@ -400,4 +465,4 @@ def train_live_model(history_events: list[Event], panel: MarketPanel, series: di
     from gna.engine.features import build_dataset
 
     df = build_dataset(history_events, panel, series).dropna(subset=["up"])
-    return make_model().fit(df[FEATURES + ["event"]], df["up"].astype(int))
+    return make_model().fit(df[MODEL_FEATURES + ["event"]], df["up"].astype(int))

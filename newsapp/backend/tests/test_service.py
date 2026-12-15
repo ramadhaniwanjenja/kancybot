@@ -32,13 +32,13 @@ def fake_collect(panel):
     return collect
 
 
-def test_scheduled_run_publishes_no_trade(client, panel):
+def test_scheduled_run_publishes_buy_or_sell(client, panel):
     db = SessionLocal()
     row = event_row(db)
-    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=2), fake_collect(panel), lambda: M())
+    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=6), fake_collect(panel), lambda: M())
     assert sig.state == SignalState.PUBLISHED
-    assert sig.decision.value == "NO_TRADE"  # CPI did not pass validation
-    assert sig.confidence is None and sig.model_p_up == 0.6
+    assert sig.decision.value in ("BUY", "SELL")
+    assert 0 < sig.confidence < 1 and sig.model_p_up == 0.6
 
 
 def test_failed_research_publishes_nothing_and_logs(client):
@@ -47,7 +47,7 @@ def test_failed_research_publishes_nothing_and_logs(client):
 
     def broken(ev, now, cache):
         return Inputs(event=ev, now=now, problems=["Yahoo down"])
-    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=2), broken, lambda: M())
+    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=6), broken, lambda: M())
     assert sig.state == SignalState.FAILED and sig.decision is None
     assert db.scalar(select(EngineError).where(EngineError.signal_id == sig.id)) is not None
 
@@ -55,10 +55,10 @@ def test_failed_research_publishes_nothing_and_logs(client):
 def test_due_window_and_retry(client, panel):
     db = SessionLocal()
     row = event_row(db)
-    assert service.due_events(db, RELEASE - dt.timedelta(hours=2, minutes=5)) == []
-    assert [r.id for r in service.due_events(db, RELEASE - dt.timedelta(hours=1, minutes=58))] == [row.id]
+    assert service.due_events(db, RELEASE - dt.timedelta(hours=6, minutes=5)) == []
+    assert [r.id for r in service.due_events(db, RELEASE - dt.timedelta(hours=5, minutes=58))] == [row.id]
     assert service.due_events(db, RELEASE + dt.timedelta(minutes=1)) == []  # never after release
-    early = Signal(event_id=row.id, run_no=9, state=SignalState.PUBLISHED, started_at=RELEASE - dt.timedelta(hours=5))
+    early = Signal(event_id=row.id, run_no=9, state=SignalState.PUBLISHED, started_at=RELEASE - dt.timedelta(hours=9))
     db.add(early)
     db.commit()
     assert [r.id for r in service.due_events(db, RELEASE - dt.timedelta(hours=1))] == [row.id]  # early manual run ignored
@@ -68,16 +68,18 @@ def test_due_window_and_retry(client, panel):
     assert service.due_events(db, RELEASE - dt.timedelta(hours=1)) == []  # gave up after 3 failures
 
 
-def test_outcome_recorded_against_analysis_price(client, panel):
+def test_outcome_measured_from_entry_just_before_release(client, panel):
     db = SessionLocal()
     row = event_row(db)
-    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=2), fake_collect(panel), lambda: M())
+    sig = service.run_research(db, row, "schedule", RELEASE - dt.timedelta(hours=6), fake_collect(panel), lambda: M())
     bars = hourly(RELEASE + dt.timedelta(hours=3), 2448.0, n=10)
+    bars.loc[bars.index + pd.Timedelta(hours=1) <= RELEASE, "close"] = 2424.0  # the trader's entry price
     n = service.record_outcomes(db, RELEASE + dt.timedelta(hours=3), bars)
     assert n == 1
     db.refresh(sig)
-    assert sig.outcome.gold_return == np.float64(2448.0 / 2400.0 - 1)
-    assert sig.outcome.decision_correct is None  # NO TRADE is not scored as right or wrong
+    assert sig.outcome.gold_at_signal == 2424.0
+    assert sig.outcome.gold_return == np.float64(2448.0 / 2424.0 - 1)
+    assert sig.outcome.decision_correct is (sig.decision.value == "BUY")  # gold rose
     assert sig.outcome.shadow_correct is True     # model leaned up (0.6) and gold rose
 
 

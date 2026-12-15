@@ -1,7 +1,110 @@
-# Feasibility study: can gold's direction be predicted 2 hours before NFP, CPI, PPI and FOMC?
+# Study report: what can be measured about gold around NFP, CPI, PPI and FOMC
 
-Run 2026-12-15 · reproduce with `python -m gna.research.study` and `python -m gna.research.robustness`
-(from `newsapp/backend`). Results file: `backend/gna/data/study_results.json`.
+Reproduce with `python -m gna.research.study` (from `newsapp/backend`). Results file:
+`backend/gna/data/study_results.json`. Every number below comes from that file.
+
+## Update 2026-12-15 (app v1.1): BUY/SELL with a measured %
+
+The owner asked for **BUY or SELL on every release, with the confidence % shown even below 50%**, signals
+**6 hours before**, a prediction of the **move type**, and **more data sources**. This section is the
+evidence behind that version. The original study (v1.0) follows it unchanged.
+
+### More data did not make the model better
+
+11 confirming markets and the Cleveland Fed nowcast were added (21 inputs instead of 10). Tested the same way
+(walk-forward 2015–2026, 518 releases):
+
+| Model | Out-of-sample accuracy |
+|---|---|
+| Logistic regression, 10 core inputs | 50.0% |
+| Logistic regression, all 21 inputs | 47.9% (worse: more inputs, about 45 releases a year → overfitting) |
+| Gradient boosting, all 21 inputs | 51.0% |
+| Always "up" | 54.2% |
+
+So the statistical model stays research-only, and the new data is used as **checks** instead.
+
+### The direction rule: gold reverses the week's pressure
+
+Each of 16 checks was scored on every release day 2010–2026 (733 days):
+
+| Reading | Right |
+|---|---|
+| Textbook (dollar up → gold down, yields up → gold down, gold momentum continues, …), majority vote | **45.8%** (worse than a coin) |
+| **Reversal** (the opposite of each textbook reading), majority vote, tie → BUY | **53.6%** (393 / 733, p = 0.027) |
+| Reversal, since 2018 | **57.5%** (223 / 388, p = 0.002) |
+
+The single strongest check was the dollar. Read in reverse, it was right on 56.6% of release days. After a
+week of dollar strength, gold *rose* on release day 59.9% of the time (367 days). This "dollar reversal" was already listed as a hypothesis in the v1.0 robustness
+study. **Honest caveat:** the reversal direction was chosen after seeing that the textbook reading failed.
+That is one choice, which roughly doubles the p-value (0.027 → about 0.055 overall). The post-2018 result
+stays strong. The rule has no fitted weights.
+
+Year by year (reversal rule):
+
+| 2010 | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 43% | 34% | 63% | 61% | 59% | 42% | 46% | 47% | 61% | 66% | 55% | 54% | 59% | 61% | 55% | 58% | 50% |
+
+It is not stable: it failed in 2010–11 and 2015–17. Every year since 2018 is at or above 50%.
+
+### Confidence per event and direction (what the app shows)
+
+Confidence = (right + 10) / (calls + 20), which pulls small samples toward 50%.
+
+| Event | BUY: right / calls | Shows | SELL: right / calls | Shows |
+|---|---|---|---|---|
+| NFP | 62 / 106 (58.5%) | **57%** | 48 / 90 (53.3%) | **53%** |
+| CPI | 67 / 110 (60.9%) | **59%** | 47 / 90 (52.2%) | **52%** |
+| PPI | 60 / 118 (50.8%) | **51%** | 38 / 84 (45.2%) | **46%** |
+| FOMC | 46 / 84 (54.8%) | **54%** | 25 / 51 (49.0%) | **49%** |
+
+### The trader's real window: entry 1 minute before the news
+
+Only the last ~2 years have free hourly gold data (82 releases). Entry = the last hourly close before the
+release:
+
+| Exit | Rule right | p-value |
+|---|---|---|
+| 1 hour after the release | **53.7%** (44 / 82) | 0.29 (not significant) |
+| 4 hours after the release | **50.0%** (41 / 82) | 0.54 |
+
+**Most of the daily edge happens before the release**, between the previous close and the news. For someone
+entering 1 minute before, the measured edge is too small to tell apart from a coin flip with 82
+releases. The app says this on every signal. Outcomes are now recorded from the entry price, so the live
+record (History tab) measures exactly this window as it grows.
+
+### Move type: sustained, wick, or choppy
+
+Release-day candles classified as **sustained** (body ≥ 60% of the day's range), **wick** (body ≤ 30%
+and one wick ≥ 45%: a spike that reverses, often a liquidity sweep) or **choppy** (the rest). They are
+split by volatility regime (gold's 20-day volatility vs the median of the previous ~50 releases).
+
+| Event | Sustained | Wick | Choppy | Typical day range | First-hour direction held to 4 h* | Fully reversed* |
+|---|---|---|---|---|---|---|
+| NFP | 41% | 26% | 33% | 1.5% | 62% | 14% |
+| CPI | 36% | 30% | 35% | 1.2% | 57% | 26% |
+| PPI | 36% | 29% | 35% | 1.1% | 41% | 23% |
+| **FOMC** | 20% | **52%** (60% in high volatility) | 28% | 1.3% | 63% | 6% |
+
+\* hourly data, last ~2 years, 16–23 releases each.
+
+What this means in practice:
+* **FOMC days are mostly wicks.** Gold spikes on the statement or the press conference, then gives much of
+  it back. Chasing the first move is the classic trap.
+* **NFP is the most "trending"** release: the first hour's direction lasted 62% of the time.
+* **PPI moves are small and unreliable**: the first hour held only 41% of the time.
+
+The app picks the most common type for the current event and regime, and shows all three shares plus the
+typical range, first-hour move and spike against you, converted to dollars at the current price.
+
+### What was tried and could not be used
+
+CFTC positioning data (blocked from this machine, 403), FRED/ALFRED (blocked), historical consensus
+forecasts (not free). These remain the best upgrades: see `02-DATA-SOURCES.md`.
+
+---
+
+# Original study (v1.0): can gold's direction be predicted 2 hours before the release?
 
 ## Answer
 
@@ -9,7 +112,8 @@ Run 2026-12-15 · reproduce with `python -m gna.research.study` and `python -m g
 picked gold's direction **50.1%** of the time. Always guessing "up" would have scored **54.2%**. Its most
 confident calls did worst (47%). No event type passed validation.
 
-So the app's engine is set to say **NO TRADE** for every event, and it explains why. It still does the full
+So v1.0 of the app's engine said **NO TRADE** for every event, and explained why. (v1.1 replaced this with
+BUY/SELL plus a measured %, at the owner's request. See the update above.) It still does the full
 research for every release: expectations, scenarios, gold context, factors each way, risks and sources.
 It also keeps a private ("shadow") record of the model's lean, so the gate can open later **if** forward
 results prove skill. Nothing in the app shows a percentage that hasn't been measured.

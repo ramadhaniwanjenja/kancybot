@@ -42,7 +42,7 @@ class _PerfCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${p.signals} signals · ${p.noTrade} NO TRADE'),
+            Text(p.noTrade > 0 ? '${p.signals} signals (${p.noTrade} older NO TRADE)' : '${p.signals} signals'),
             Text('BUY/SELL calls correct: ${_rate(p.directionalCorrect, p.directionalCalls)}'),
             Text('Model research lean correct: ${_rate(p.shadowCorrect, p.shadowTracked)}', style: const TextStyle(color: neutralColor)),
           ]),

@@ -72,7 +72,7 @@ control surface for **Linux and Windows**.
 > - **Risk per trade vs the drawdown halt** — [`docs/15-SCALPER-V2-REPORT.md`](docs/15-SCALPER-V2-REPORT.md)
 >   §5.1. The two approved settings cannot coexist; recommendation is 1–2 %.
 > - ~~Approval of the ICC spec~~ — ✅ approved 2026-12-13. ICC is now a chart indicator for
->   manual trading ([guide](docs/operations/using-icc.md)); measured on 2026 gold: stop beyond
+>   manual trading ([MT5 guide](docs/operations/using-icc.md), [TradingView guide](docs/operations/using-icc-tradingview.md)); measured on 2026 gold: stop beyond
 >   the 4H swing with a 1:2 target averaged +0.50R on 48 trades, **not a proven edge** ([`docs/18-ICC-BACKTEST-REPORT.md`](docs/18-ICC-BACKTEST-REPORT.md)).
 
 ## Platforms

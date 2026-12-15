@@ -173,8 +173,6 @@ class Setting(Base):
 
 
 DEFAULT_SETTINGS = {
-    # Admin can only make publishing STRICTER than the measured gate, never looser.
-    "min_confidence": {"value": 0.60},
     "auto_publish": {"value": True},
     "notify_research_started": {"value": True},
     "notify_new_signal": {"value": True},

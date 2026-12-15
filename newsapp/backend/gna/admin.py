@@ -113,6 +113,9 @@ def system_status(db: Session = Depends(get_db)) -> dict:
         "validation": None if not study else {
             "generated_at": study["generated_at"], "validated": study["gate"]["validated"],
             "overall_accuracy": study["overall"]["accuracy"], "n": study["overall"]["n"],
+            "rule": study.get("signal_rule", {}).get("all"),
+            "rule_since_2018": study.get("signal_rule", {}).get("since_2018", {}).get("hit_rate"),
+            "trader_1h": study.get("signal_rule", {}).get("trader_window", {}).get("1h"),
         },
     }
 
@@ -233,7 +236,6 @@ def get_settings_(db: Session = Depends(get_db)) -> dict:
 
 
 class SettingsIn(BaseModel):
-    min_confidence: float | None = Field(default=None, ge=0.5, le=0.95)
     auto_publish: bool | None = None
     notify_research_started: bool | None = None
     notify_new_signal: bool | None = None

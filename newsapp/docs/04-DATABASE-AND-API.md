@@ -8,11 +8,11 @@
 | `login_events` | login activity | user_id, email, success, ip, at |
 | `device_tokens` | FCM tokens (optional push) | user_id, token |
 | `calendar_events` | the four events | key (e.g. `CPI-20270113`), type, release_utc, reference_month, press_conference, forecast/previous (JSON), source |
-| `signals` | one row per research run | event_id, run_no, state RUNNING/PUBLISHED/WITHHELD/FAILED, decision BUY/SELL/NO_TRADE, confidence (NULL unless validated), confidence_status, model_p_up (shadow), headline, report (JSON), trigger, started/finished/published_at, error |
-| `outcomes` | what gold did | signal_id, gold_at_signal, gold_after, gold_return, decision_correct (NULL for NO TRADE), shadow_correct |
+| `signals` | one row per research run | event_id, run_no, state RUNNING/PUBLISHED/WITHHELD/FAILED, decision BUY/SELL (NO_TRADE only on signals made before 2026-12-15), confidence (measured hit rate), confidence_status, model_p_up (shadow), headline, report (JSON), trigger, started/finished/published_at, error |
+| `outcomes` | what gold did | signal_id, gold_at_signal, gold_after, gold_return, decision_correct (NULL for old NO TRADE); gold_at_signal is the last price before the release (the trader's entry), shadow_correct |
 | `engine_errors` | failures for the admin | at, where, message, signal_id |
 | `audit_log` | every admin action and calendar change | at, actor_id, action, target, detail |
-| `settings` | admin settings | min_confidence, auto_publish, notify_research_started, notify_new_signal |
+| `settings` | admin settings | auto_publish, notify_research_started, notify_new_signal |
 
 All times are stored as UTC.
 
@@ -53,5 +53,19 @@ All times are stored as UTC.
 | GET / PUT | `/events` | list, or correct/add an event time |
 | POST | `/calendar/sync` | reload schedule + feed now |
 | GET | `/errors`, `/audit` | logs |
-| GET / PUT | `/settings` | min_confidence 0.50–0.95, auto_publish, notification switches |
+| GET / PUT | `/settings` | auto_publish (scheduled runs only; manual runs are always held), notification switches |
 | GET | `/study` | full study results |
+
+## What a signal report contains (`signals.report`, JSON)
+
+| Key | Meaning |
+|---|---|
+| `decision`, `confidence`, `confidence_status` | BUY/SELL, the measured hit rate, `MEASURED` (or `UNMEASURED` if no study is on file) |
+| `votes` | how many of the 16 checks point up, down, or had no data |
+| `move` | `kind` (sustained / wick / choppy), `shares` of each on similar past days, `typical_range_usd`, `typical_1h_usd`, `typical_adverse_usd`, `lines` (plain text) |
+| `warnings` | reasons to be careful; always includes the record at the trader's real entry |
+| `sections` | Expected move · Before you enter · Checks for · Checks against · How the call is made · Expectations · Economics · Gold now · Risks |
+| `scenarios` | bullish / bearish / mixed, tied to the consensus figure |
+| `validation` | this event + direction's record, the whole rule's record, the trader-window record |
+| `research_lean` | the statistical model's probability (research only) |
+| `sources`, `problems` | every source with status and data date; anything that failed |

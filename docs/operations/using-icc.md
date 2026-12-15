@@ -2,7 +2,7 @@
 
 `GoldAiICC` is an MT5 **indicator**. It marks ICC structure and plans on the chart; it **cannot
 place trades**. You decide and click. It pairs with `GoldAiKeyLevels` (S/R zones). Use either or
-both.
+both. A TradingView version with the same rules: [`using-icc-tradingview.md`](using-icc-tradingview.md).
 
 How well the rules did in 2026: [`18-ICC-BACKTEST-REPORT.md`](../18-ICC-BACKTEST-REPORT.md).
 Short version: with the stop beyond the 4H swing and a **1:2** target, 48 trades won 50 % and

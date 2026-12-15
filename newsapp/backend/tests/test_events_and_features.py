@@ -84,3 +84,35 @@ def test_feed_parsing():
     fomc = next(e for e in evs if e.type == EventType.FOMC)
     assert fomc.release_utc == dt.datetime(2027, 1, 27, 19, 0, tzinfo=UTC)  # statement, not the press conference
     assert "press_conference_utc" in fomc.forecast
+
+
+def test_nowcast_parse_and_no_lookahead():
+    import datetime as dt
+    from gna import nowcast
+    chart = {"chart": {"subcaption": "2026-11"},
+             "categories": [{"category": [{"label": "12/09"}, {"label": "12/10"}, {"label": "CPI Nov", "vline": "true"},
+                                          {"label": "12/11"}]}],
+             "dataset": [{"seriesname": "CPI Inflation", "data": [{"value": "0.30"}, {"value": "0.31"}, {"value": ""}]},
+                         {"seriesname": "Core CPI Inflation", "data": [{"value": "0.25"}, {"value": "0.26"}, {"value": ""}]}]}
+    n = nowcast.parse([chart])
+    assert [r[0] for r in n["2026-11"]] == [dt.date(2026, 12, 9), dt.date(2026, 12, 10), dt.date(2026, 12, 11)]
+    assert nowcast.latest_before(n, "2026-11", dt.date(2026, 12, 10)) == (0.30, 0.25, dt.date(2026, 12, 9))
+    assert nowcast.latest_before(n, "2026-11", dt.date(2026, 12, 9)) == (None, None, None)
+
+
+def test_confirming_markets_ignore_release_day(panel):
+    import datetime as dt
+    import numpy as np
+    from conftest import series
+    from gna.engine.features import market_features, reversal_votes
+    days = list(panel.gold.index)
+    panel.extra = {"silver": series(days, 25, 0, 7), "miners": series(days, 30, 0, 8)}
+    day = dt.date(2026, 6, 10)
+    before = market_features(panel, day)
+    for s in panel.extra.values():
+        s[s.index >= day] = 1e9
+    after = market_features(panel, day)
+    assert before["silver_ret_5d"] == after["silver_ret_5d"] and np.isfinite(before["silver_ret_5d"])
+    assert np.isnan(before["oil_ret_5d"])  # a market that failed to load is skipped, not invented
+    votes = {k: v for k, _, v in reversal_votes(before)}
+    assert votes["oil_ret_5d"] == 0 and votes["silver_ret_5d"] in (-1, 1)

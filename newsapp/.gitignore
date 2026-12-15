@@ -1,1 +1,4 @@
 release/
+
+# Kotlin build cache
+app/android/.kotlin/
