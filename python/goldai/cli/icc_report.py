@@ -45,6 +45,23 @@ class TradeResult:
         return abs(self.entry - self.stop)
 
 
+def structure_target(
+    sig: Signal, entry: float, stop: float, levels: list[float], *,
+    min_r: float = 2.0, max_r: float = 4.0,
+) -> float:
+    """The TradingView plan (docs/18 section 3b): the nearest 4H swing level or the
+    indication peak at least ``min_r`` away; if none before ``max_r``, ``max_r``.
+    ``levels`` = body levels of the 4H swings on the target side known at the signal."""
+    buy = sig.direction is Direction.BUY
+    d = 1.0 if buy else -1.0
+    risk = abs(entry - stop)
+    lo, hi = entry + d * min_r * risk, entry + d * max_r * risk
+    cands = list(levels) + ([sig.tp1] if sig.tp1 is not None else [])
+    ok = [x for x in cands if (x - lo) * d >= 0]
+    best = (min(ok) if buy else max(ok)) if ok else None
+    return hi if best is None or (best - hi) * d > 0 else best
+
+
 def simulate(
     sig: Signal, h1: list[Candle], point: float, *, sl: str, tp: str,
     max_hours: float | None = None,
@@ -131,6 +148,35 @@ def _row(name: str, s: Stats) -> str:
             f"{pf} | {s.max_losing_streak} | ${s.median_risk:.2f} |")
 
 
+def _struct(s: Signal, h1: list[Candle], point: float, levels: list[float],
+            min_r: float, max_r: float) -> TradeResult | None:
+    buy = s.direction is Direction.BUY
+    bar = h1[s.entry_index_h1]
+    entry = bar.open + (bar.spread * point if buy else -bar.spread * point)
+    target = structure_target(s, entry, s.sl_wide, levels, min_r=min_r, max_r=max_r)
+    return _fixed(s, h1, point, s.sl_wide, target)
+
+
+def _fixed(
+    s: Signal, h1: list[Candle], point: float, stop: float, target: float,
+) -> TradeResult | None:
+    buy = s.direction is Direction.BUY
+    bar = h1[s.entry_index_h1]
+    spread = bar.spread * point
+    entry = bar.open + spread if buy else bar.open - spread
+    if (target <= entry or stop >= entry) if buy else (target >= entry or stop <= entry):
+        return None
+    risk = abs(entry - stop)
+    for k in range(s.entry_index_h1, len(h1)):
+        b = h1[k]
+        if (buy and b.low <= stop) or (not buy and b.high >= stop):
+            return TradeResult(s, entry, stop, target, b.available_at, -1.0)
+        if (buy and b.high >= target) or (not buy and b.low <= target):
+            r = (target - entry) / risk if buy else (entry - target) / risk
+            return TradeResult(s, entry, stop, target, b.available_at, r)
+    return TradeResult(s, entry, stop, target, None, None)
+
+
 _TP_NAMES = {"tp1": "TP1", "tp2": "TP2", "r2": "1:2", "r3": "1:3"}
 
 HEADER = ("| Variant | Trades | Win rate | Avg R | Total R | Profit factor | "
@@ -198,6 +244,26 @@ def main(argv: list[str] | None = None) -> int:
                       if (t := simulate(s, h1, point, sl="wide", tp=tp, max_hours=hours))]
             cap = "no time exit" if hours is None else f"exit after {hours:.0f}h"
             print(_row(f"SL wide / {_TP_NAMES[tp]} / {cap}", stats(trades)))
+    print()
+
+    print("## Structure target (SL wide): nearest 4H level at least min R, else max R, all data\n")
+    print("This is what the TradingView indicator draws (default 2 / 4).\n")
+    print(HEADER)
+
+    def side_levels(s: Signal) -> list[float]:
+        buy = s.direction is Direction.BUY
+        return [w.level for w in res.h4_swings
+                if w.is_high is buy and h4[w.confirmed_at].available_at <= s.signal_time]
+
+    for lo, hi in ((1.5, 3.0), (1.5, 4.0), (2.0, 3.0), (2.0, 4.0), (2.0, 5.0), (2.5, 4.0)):
+        trades = [t for s in res.signals
+                  if (t := _struct(s, h1, point, side_levels(s), lo, hi))]
+        print(_row(f"SL wide / structure {lo:g}-{hi:g}R", stats(trades)))
+    for period, keep in (("in-sample", lambda s: s.signal_time < cut),
+                         ("out-of-sample", lambda s: s.signal_time >= cut)):
+        trades = [t for s in res.signals
+                  if keep(s) and (t := _struct(s, h1, point, side_levels(s), 2.0, 4.0))]
+        print(_row(f"SL wide / structure 2-4R, {period}", stats(trades)))
     print()
 
     print("## Pivot strength sensitivity (4H), SL tight / TP1, all data\n")

@@ -1,8 +1,36 @@
 # Using GoldAi ICC on TradingView
 
 `tradingview/GoldAiICC.pine` is the TradingView version of the MT5 `GoldAiICC` indicator. Same
-rules, same lines, same panel (see [`using-icc.md`](using-icc.md) for what each line means and the
-trading routine). It **cannot place trades**.
+entry rules (see [`using-icc.md`](using-icc.md) for the trading routine); since 2026-12-15 it has
+its own cleaner lines and a stop/target plan placed at real levels. It **cannot place trades**.
+
+## What you see on the chart
+
+Only the current setup is drawn; everything else stays off the chart.
+
+| Line | Colour | Meaning |
+|---|---|---|
+| **I  indication** | blue | The 4H level price closed beyond. The setup's direction starts here. Do not enter yet. |
+| **C  correction** | orange, dashed | The pullback's extreme after the indication (lowest low for a buy). |
+| **ENTRY** | green (buy) / red (sell), thick | The continuation: enter when a 1H candle closes beyond it. After a signal it shows the real fill. |
+| **SL  -$...** | red | Beyond the 4H swing. Far, on purpose: stops near the correction lost money in the 2026 test. |
+| **TP  +$...  1:2.4** | green | The nearest real 4H level that pays at least 1:2. If none is near, 1:4 and the label says "(no level near)". |
+
+So the reward changes with the chart: one trade may show 1:2, the next 1:2.6 or 1:4. The panel
+(top right) says in one line which stage you are at: *I done, waiting for C* → *I + C done, ENTRY
+when 1H closes above ...*.
+
+The 2026 test of this plan: 46 trades, 46 % won, average +0.70R, median ~5–6 days in a trade.
+Chosen after seeing the data: **not a proven edge** ([report §3b](../18-ICC-BACKTEST-REPORT.md)).
+
+**Settings** (hover over **GoldAi ICC** top-left → **gear** → **Inputs**):
+
+- **Trade plan → TP: nearest 4H level at least this far (R)**: 2 by default. Set **1.5** for
+  closer targets (in the test: more wins, but lower average, +0.39R to +0.48R).
+- **Trade plan → TP: cap when no level is near (R)**: 4 by default.
+- **Display → Show the I and C lines**: untick for only Entry / SL / TP.
+- **Display → HH/HL labels**: 0 = clean. Put 10 to see the 4H swings again.
+- **Display → Shade the no-trade zone**: off by default.
 
 ## What it costs
 
@@ -65,6 +93,7 @@ You get two kinds of message, as in MT5:
   can be a few dollars off, and occasionally one platform shows a setup the other does not.
   **Before you trade, check the price in MT5, where the order goes.**
 - **The backtest numbers on the panel were measured on MT5 broker data**, not on TradingView's.
+- **The plan differs:** MT5 still draws TP 1:2 / 1:3; TradingView draws the level-based target above.
 - **4H and Daily candles follow TradingView's times** (they start at the session open, not at
   midnight UTC), so they can be cut at different hours from MT5's.
 - **A just-fired signal** is drawn from the trigger candle's close, marked "estimate", until the
@@ -73,7 +102,8 @@ You get two kinds of message, as in MT5:
 ## For the developer
 
 The Pine engine is a line-by-line port of `GoldAiICC.mq5` / `goldai.analysis.icc` (swings,
-indication, correction, triggers, filters, SL/TP). The one structural change: 4H and Daily
+indication, correction, triggers, filters, wide stop). The target is `structure_target` in
+`goldai/cli/icc_report.py`, not the MT5 1:2 / 1:3. The one structural change: 4H and Daily
 candles are aggregated inside the script from the chart's closed 1H candles (period boundaries
 from `time("240")` / `time("D")`), so a 4H candle is fed on the 1H candle that closes it, exactly
 when `run_icc` feeds it. A signal's wide stop and targets are finished on the next candle using

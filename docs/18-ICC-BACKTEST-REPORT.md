@@ -159,6 +159,47 @@ and TP2 are optional inputs, off by default.
 - The tight stop fails at every target. On 1H gold it is inside normal noise.
 - "Daily agrees" shows +1.50R out-of-sample at 1:2 — on **6 trades**. Ignore it.
 
+## 3b. Targets at real levels, R decided by the chart (owner request, 2026-12-15) — also after seeing the data
+
+The owner said fixed 1:2 / 1:3 lines "float in empty space" and asked for stops and targets placed
+like Trades by Sci and Koddz do, with R that changes with the chart (1:1.5, 1:2, 1:3...). Koddz
+holds "to the next level of buyers/sellers" (`KODDZ-eurusd-01` 07:11), so the target became
+**the nearest real 4H swing level (or the indication peak) that pays at least `min R`; if no
+level is found before `max R`, the target is `max R`.** Reproduce: `make icc-report`, section
+"Structure target".
+
+| Stop | Target | Trades | Win rate | Avg R | In / out of sample |
+|---|---|---|---|---|---|
+| tight (under the 1H correction) | 1:2 | 50 | 32 % | −0.04 | +0.03 / −0.20 |
+| tight | structure 1.5–3R | 50 | 32 % | −0.03 | +0.03 / −0.16 |
+| tight, at least 1.5 × 1H ATR | structure 1.5–3R | 50 | 34 % | +0.05 | +0.14 / −0.16 |
+| beyond the 4H key level − 0.5 ATR | 1:2 | 49 | 33 % | −0.02 | +0.03 / −0.14 |
+| wide (beyond the 4H swing) | 1:2 (before) | 48 | 50 % | +0.50 | +0.46 / +0.62 |
+| wide | structure 1.5–3R | 46 | 48 % | +0.39 | +0.38 / +0.45 |
+| wide | structure 1.5–4R | 46 | 48 % | +0.48 | |
+| wide | structure 2–3R | 46 | 46 % | +0.57 | +0.61 / +0.44 |
+| **wide** | **structure 2–4R** | **46** | **46 %** | **+0.70** | **+0.73 / +0.61** |
+| wide | structure 2–5R | 46 | 41 % | +0.57 | +0.49 / +0.78 |
+| wide | structure 2.5–4R | 46 | 39 % | +0.63 | +0.55 / +0.87 |
+
+**What the TradingView indicator now draws (defaults 2 / 4):** SL beyond the 4H swing; TP at the
+nearest level from 1:2 out to 1:4. Planned R on the 46 trades: 1:2 23 times, 1:2.5 9, 1:3 3,
+1:4 (no level near, capped) 16 — median 1:2.3. 95 % range of Avg R (bootstrap): +0.14 to +1.25.
+
+**Read this before trusting +0.70R:**
+
+- The stop is what decides the result. **Every stop placed near the correction (what ICC videos
+  show) lost or broke even**, whatever the target. On 1H gold that distance is inside normal noise.
+  The stop that works is ~$110 away, which needs small lots.
+- Every min/max pair tried was positive (+0.39 to +0.70R), so it is not one lucky setting — but
+  2–4 is the best of six, picked after seeing the data, and ~25 variants have now been tried on the
+  same 51 signals.
+- It needs patience: median time to exit **~135 h (5–6 trading days)**, longer than 1:2 (~80 h).
+  5 trades were still open at the end of the data and are not counted.
+- 2026 gold trended hard. Only 2027 data the rules have not seen can confirm any of this.
+
+The MT5 indicator still draws 1:2 / 1:3; only TradingView changed.
+
 ---
 
 ## 4. Pivot strength (G-1) — sensitivity, not a search
