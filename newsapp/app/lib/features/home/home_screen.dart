@@ -12,6 +12,9 @@ import '../history/history_screen.dart';
 import '../sessions/sessions_screen.dart';
 import '../signal/signal_screen.dart';
 
+/// The selected bottom tab. Home's "Session signals" card uses it to jump to the Sessions tab.
+final shellTab = ValueNotifier<int>(0);
+
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
   @override
@@ -19,7 +22,22 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
-  int _i = 0;
+  int get _i => shellTab.value;
+
+  @override
+  void initState() {
+    super.initState();
+    shellTab.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    shellTab.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
   @override
   Widget build(BuildContext context) {
     final admin = ref.watch(authProvider).value?.isAdmin ?? false;
@@ -29,7 +47,7 @@ class _ShellState extends ConsumerState<Shell> {
       body: SafeArea(child: pages[i]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: i,
-        onDestinationSelected: (n) => setState(() => _i = n),
+        onDestinationSelected: (n) => shellTab.value = n,
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
           const NavigationDestination(icon: Icon(Icons.candlestick_chart_outlined), label: 'Sessions'),
@@ -58,8 +76,18 @@ class HomeScreen extends ConsumerWidget {
         Row(children: [
           ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/logo/kancyai_logo.png', width: 40, height: 40)),
           const SizedBox(width: 12),
-          const Text('GOLD NEWS AI', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          const Text('KANCYAI', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
         ]),
+        const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.candlestick_chart_outlined, color: gold),
+            title: const Text('Session signals', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Gold, Silver, Nasdaq, Oil, Bitcoin - London & New York, 15-minute entries'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => shellTab.value = 1,
+          ),
+        ),
         const SizedBox(height: 20),
         const _Label('UPCOMING NEWS'),
         events.when(

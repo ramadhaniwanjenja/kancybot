@@ -71,7 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const Text('GOLD NEWS AI', textAlign: TextAlign.center,
+            const Text('KANCYAI', textAlign: TextAlign.center,
                 style: TextStyle(color: gold, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
             const SizedBox(height: 6),
             const Text('Gold research for NFP, CPI, PPI and FOMC', textAlign: TextAlign.center, style: TextStyle(color: neutralColor)),

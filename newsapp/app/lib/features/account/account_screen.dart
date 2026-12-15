@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
+import '../../core/config.dart';
 import '../../widgets/common.dart';
 import '../auth/auth.dart';
 
@@ -41,7 +42,7 @@ class AccountScreen extends ConsumerWidget {
         child: Padding(
           padding: EdgeInsets.all(14),
           child: Text(
-            'Gold News AI gives research estimates, not financial advice. It never places trades. '
+            'KancyAI gives research estimates, not financial advice. It never places trades. '
             'Each signal is BUY or SELL 6 hours before the news. The % is how often that call was right on past '
             'releases, so a low % means be careful. Always use a stop.',
             style: TextStyle(color: neutralColor),
@@ -50,6 +51,8 @@ class AccountScreen extends ConsumerWidget {
       ),
       const SizedBox(height: 12),
       OutlinedButton(onPressed: () => ref.read(authProvider.notifier).logout(), child: const Text('Sign out')),
+      const SizedBox(height: 12),
+      const Center(child: Text('KancyAI version $appVersion', style: TextStyle(color: neutralColor, fontSize: 12))),
     ]);
   }
 }

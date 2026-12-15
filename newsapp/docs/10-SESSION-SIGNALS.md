@@ -58,7 +58,9 @@ Everything else was noise. See the study for all 18 twists.
 
 ## 3. How to use it
 
-1. Open the **Sessions** tab. The top shows whether London or New York is **OPEN** and when it closes,
+1. Open the **Sessions** tab: the second icon in the bottom bar (a candlestick chart). Or tap the
+   **Session signals** card on Home. Check **Account → bottom** says *KancyAI version 1.2.1* or later; an
+   older version has no Sessions tab. The top shows whether London or New York is **OPEN** and when it closes,
    or when the next one opens.
 2. Each market card shows one of these:
    - **BUY / SELL** with Entry, Stop loss, Take profit (with the distance and 1:R) and **Close by**;

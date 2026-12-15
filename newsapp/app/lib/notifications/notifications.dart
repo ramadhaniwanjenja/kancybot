@@ -93,7 +93,7 @@ Future<void> initPush() async {
     if (token != null) await api.registerDevice(token);
     FirebaseMessaging.onMessage.listen((m) {
       final n = m.notification;
-      if (n != null) showLocal(m.hashCode, n.title ?? 'Gold News AI', n.body ?? '');
+      if (n != null) showLocal(m.hashCode, n.title ?? 'KancyAI', n.body ?? '');
     });
   } catch (_) {
     // Push is an extra; the background check still runs.

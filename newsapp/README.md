@@ -1,4 +1,4 @@
-# Gold News AI
+# Gold News AI (app name on the phone: **KancyAI**)
 
 An Android app with a research engine behind it. **6 hours before** every **NFP, CPI, PPI and FOMC**
 release, it researches what the news could do to gold (XAUUSD) and publishes **BUY or SELL** with a
