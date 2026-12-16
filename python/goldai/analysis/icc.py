@@ -89,6 +89,15 @@ class ICCParams:
     gap_hours: float = 6.0
     """A gap longer than this between 1H bars is a market close (weekend)."""
     skip_bars_after_gap: int = 4
+    # ---- flexible ICC (2026-12-16, docs/20). Defaults keep the original rules.
+    correction_pivot_strength: int | None = None
+    """Swing strength used to see the correction on the entry timeframe. None = pivot_strength_h1.
+    Smaller (1-2) catches short corrections that a 3-bar pivot misses."""
+    entry_mode: str = "swing"
+    """'swing': enter on a close through the correction's last swing (C-9).
+    'flex': if the correction traded back through the indication level, enter when price closes
+    back over that level (Koddz: "as soon as price came back below this black line"); otherwise
+    on the correction's last swing, as 'swing'."""
 
     def __post_init__(self) -> None:
         for name in ("pivot_strength_h4", "pivot_strength_h1", "pivot_strength_d1"):
@@ -202,6 +211,11 @@ class Signal:
     tp2: float | None
     d1_trend: str
     h4_trend: str
+    sl_recent: float = float("nan")
+    """Beyond the most recent entry-TF swing of the correction (the last higher low for buys)
+    + buffer. Koddz: "stop loss just below this last higher low". Never farther than sl_tight."""
+    trigger_level: float = float("nan")
+    """The level the entry candle closed through (the correction swing, or the indication level)."""
 
 
 @dataclass(slots=True)
@@ -213,6 +227,8 @@ class _Setup:
     start_h1: int
     """First 1H bar inside the indication 4H candle."""
     h4_bars: int = 0
+    after_h1: int = 0
+    """First 1H bar after the indication 4H candle closed."""
 
 
 @dataclass(slots=True)
@@ -243,6 +259,8 @@ def run_icc(
 
     t4 = SwingTracker(p.pivot_strength_h4)
     t1 = SwingTracker(p.pivot_strength_h1)
+    cs = p.correction_pivot_strength or p.pivot_strength_h1
+    t1c = t1 if cs == p.pivot_strength_h1 else SwingTracker(cs)
     td = SwingTracker(p.pivot_strength_d1)
     i4 = 0
     id1 = 0
@@ -295,11 +313,13 @@ def run_icc(
                 start = j
                 while start > 0 and h1[start - 1].open_time >= b4.open_time:
                     start -= 1
-                setup = _Setup(direction, key, creator, b4.open_time, start)
+                setup = _Setup(direction, key, creator, b4.open_time, start, after_h1=j + 1)
                 out.setups_started += 1
             i4 += 1
 
         t1.add(bar)
+        if t1c is not t1:
+            t1c.add(bar)
 
         if setup is None or atr is None:
             continue
@@ -313,11 +333,18 @@ def run_icc(
 
         # ---- correction: the latest 1H swing after the indication that is a
         #      lower high (buys) / higher low (sells) than the peak before it
-        lh = _correction_swing(t1, h1, setup, j)
+        lh = _correction_swing(t1c, h1, setup, j)
         if lh is None:
             continue
         prev = h1[j - 1].close
-        crossed = (bar.close > lh.level >= prev) if buy else (bar.close < lh.level <= prev)
+        level = lh.level
+        if p.entry_mode == "flex" and setup.after_h1 < j:
+            past = h1[setup.after_h1 : j]
+            deep = (min(b.low for b in past) < setup.key_level) if buy else (
+                max(b.high for b in past) > setup.key_level)
+            if deep:
+                level = setup.key_level
+        crossed = (bar.close > level >= prev) if buy else (bar.close < level <= prev)
         if not crossed:
             continue
         key_ok = bar.close > setup.key_level if buy else bar.close < setup.key_level
@@ -335,7 +362,7 @@ def run_icc(
             _count(out.filtered, "weekly_open_gap")
             continue
 
-        out.signals.append(_build_signal(setup, h1, t4, td, t1, j, atr, p))
+        out.signals.append(_build_signal(setup, h1, t4, td, t1c, j, atr, p, level))
         end(SetupEnd.SIGNALLED)
 
     out.h4_swings = t4.swings
@@ -391,6 +418,7 @@ def _build_signal(
     j: int,
     atr: float,
     p: ICCParams,
+    level: float | None = None,
 ) -> Signal:
     buy = s.direction is Direction.BUY
     seg = h1[s.start_h1 : j + 1]
@@ -423,6 +451,13 @@ def _build_signal(
                    if not sw.is_high and sw.level < floor), default=None)
 
     lh = _correction_swing(t1, h1, s, j)
+    # the most recent correction swing on the stop side (last higher low for buys), confirmed by now
+    recent = next((sw.price for sw in reversed(t1.swings)
+                   if sw.is_high is not buy and sw.index >= peak_idx), None)
+    if buy:
+        sl_recent = max(sl_tight, (recent if recent is not None else corr_low) - buf)
+    else:
+        sl_recent = min(sl_tight, (recent if recent is not None else corr_high) + buf)
     return Signal(
         direction=s.direction,
         signal_time=h1[j].available_at,
@@ -437,4 +472,6 @@ def _build_signal(
         tp2=tp2,
         d1_trend=td.trend(),
         h4_trend=t4.trend(),
+        sl_recent=sl_recent,
+        trigger_level=level if level is not None else (lh.level if lh else float("nan")),
     )

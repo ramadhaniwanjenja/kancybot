@@ -24,7 +24,7 @@ Only the current setup is drawn; everything else stays off the chart.
 | **I  indication (4H / 1H)** | blue | The level price closed beyond. Direction starts here. Do not enter yet. If the label says **weak candle, no trade**, this setup will not be traded. |
 | **C  correction** | orange, dashed | The end of the pullback after the indication (lowest low for a buy). |
 | **ENTRY** | green (buy) / red (sell), thick | The continuation: enter when a candle closes beyond it. After a signal it shows the real fill. |
-| **SL  -$...** | red | **Just past the end of the correction** (C + a small buffer). |
+| **SL  -$...** | red | **Just past the end of the correction** (C + a small buffer), or the recent swing if you choose it. |
 | **TP  +$...  1:2.4** | green | The nearest real level on the analysis timeframe that pays enough. On 1h: at least 1:2, cap 1:4. On 15m: at least 1:1.5, cap 1:3. |
 
 So the reward changes with the chart: 1:1.5, 1:2, 1:2.6... depending on where the next level is. The
@@ -47,17 +47,34 @@ end of the correction this was the one rule that held up on data it had not seen
   - Nasdaq and oil had too few trades to judge.
 - Not a proven edge. You decide.
 
+**Flexible ICC (2026-12-16, [docs/20](../20-ICC-FLEXIBLE.md)):**
+
+- **Short or long corrections both count.** The correction is seen with a small swing: 1 candle each
+  side on the 1h chart, 2 on 15m.
+- **Deep correction?** If price pulled back *through* the I line, the ENTRY line becomes the I line
+  itself: enter when a candle closes back over it (Koddz: "as soon as price came back below this black
+  line"). Otherwise the ENTRY is the break of the correction's last swing.
+- **HH / HL / LH / LL labels:**
+  - big labels for the analysis timeframe (4H on the 1h chart, 1H on 15m);
+  - small labels for the entry timeframe (1H / 15m).
+- **Tested:** 1h chart, 4 markets: train +0.27R, unseen +0.30R; **gold +0.32R on 41 trades**. On 15m it
+  is close to break-even overall; London did better than New York.
+
 **Settings** (hover over **GoldAi ICC** top-left → **gear** → **Inputs**):
 
-- **Trade plan → Stop loss**:
-  - **End of correction** (default);
-  - **Beyond the analysis swing (far)** (wider; it averaged better on the 1h chart).
-- **Trade plan → Only trade a strong indication candle**: on by default.
-- **Trade plan → 1h chart / 15m chart – TP: nearest level at least (R)** and **cap**: 2 / 4 on 1h,
-  1.5 / 3 on 15m.
+- **Trade plan → Stop loss:**
+  - **End of correction** (default, tested best);
+  - **Recent swing**: the last higher low / lower high, closer, as Koddz places it;
+  - **Beyond the analysis swing (far)**.
+- **Trade plan → Move the SL to each new swing after entry**: off. Koddz does this by hand, but in the
+  tests it lowered the result every time.
+- **Trade plan → 1h / 15m chart – correction swing size**: 1 and 2. Bigger = only longer corrections.
+- **Trade plan → Deep correction: enter when price closes back over the I line**: on.
+- **Trade plan → Only trade a strong indication candle**: on.
+- **Trade plan → TP: nearest level at least (R)** and **cap**: 2 / 4 on 1h, 1.5 / 3 on 15m.
 - **Trade plan → 15m chart – close the trade after (hours)**: 8.
+- **Display → HH/HL/LH/LL labels**: 10 analysis swings and 10 entry swings. Put 0 to hide them.
 - **Display → Show the I and C lines**: untick for only Entry / SL / TP.
-- **Display → HH/HL labels**: 0 = clean. Put 10 to see the swings again.
 
 ## What it costs
 

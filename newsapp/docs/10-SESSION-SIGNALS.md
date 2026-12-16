@@ -20,10 +20,11 @@ root.
    - A 1-hour candle closes beyond the last 1H swing.
    - It must be a **strong candle**: its body is at least 60 % of its full size.
    - A weak candle gives "NO TRADE".
-2. **Correction (15m):**
+2. **Correction (15m):** short or long. It is seen with a 2-candle swing, so a quick pullback counts too
+   (v1.3, [flexible ICC](../../docs/20-ICC-FLEXIBLE.md)).
    - Price pulls back and makes a lower high (for a buy) or a higher low (for a sell).
-3. **Continuation = ENTRY (15m):**
-   - A 15-minute candle closes back through that correction level.
+3. **Continuation = ENTRY (15m):** a 15m close through the correction's last swing. If the pullback went
+   back *through* the indication level, the entry is the close back over the indication level instead.
    - It must close **inside a window**:
      - **London**: 08:00–12:00 London time;
      - **New York**: 08:00–12:00 New York time.
@@ -42,11 +43,14 @@ The rule as measured with the strong-candle filter, all data:
 
 | Market | London | New York | Verdict |
 |---|---|---|---|
-| Gold | −0.10R, 35 % won (26 trades) | −0.14R, 29 % won (28) | **Losing.** Prefer the 1-hour chart in TradingView |
-| Nasdaq 100 | +0.06R (16) | +0.49R, 57 % won (14) | Too few trades to trust |
-| Oil | −0.34R (15) | +0.30R, 43 % won (23) | Mixed |
-| Bitcoin | **+0.30R, 49 % won (105)** | −0.02R (136) | **London is the best case** (unseen 2026: +0.63R) |
+| Gold | **+0.19R**, 38 % won (24 trades) | −0.02R, 41 % won (29) | London positive, New York flat. The 1-hour chart in TradingView did better (+0.32R) |
+| Nasdaq 100 | +0.01R (18) | +0.50R, 62 % won (21) | Too few trades to trust |
+| Oil | +0.23R (19) | +0.11R (24) | Small positive, few trades |
+| Bitcoin | **+0.18R, 45 % won (141)** | −0.10R (144) | **London is the better window** |
 | Silver | — | — | Not measured (data). See its line in "Recent" (last 60 days) |
+
+v1.3 numbers ([flexible ICC](../../docs/20-ICC-FLEXIBLE.md)). Overall: train +0.09R, unseen +0.06R, so close to
+break-even. London beat New York.
 
 **R** = profit or loss divided by the risk. +0.30R means: risk $10 a trade, average +$3.
 

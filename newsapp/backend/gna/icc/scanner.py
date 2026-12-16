@@ -4,8 +4,10 @@ The rule is the one measured in docs/10-SESSION-SIGNALS.md (study on 2024-2026 d
 
     Indication  a 1H candle closes beyond the latest unbroken 1H swing level
     Filter      that candle is STRONG: body >= 60 % of its range
-    Correction  on 15m, a lower high (buys) / higher low (sells) after the indication
-    Entry       a 15m close back through that correction level, inside a window:
+    Correction  on 15m, a lower high (buys) / higher low (sells) after the indication, seen with a
+                2-candle swing so short corrections count too (docs/20, flexible ICC)
+    Entry       a 15m close back through that correction level - or, if the correction went back
+                through the indication level, the close back over the indication level - inside a window:
                 London 08:00-12:00 London time, New York 08:00-12:00 New York time
     Stop        the end of the correction + 0.1 x 15m ATR
     Target      the nearest 1H swing level (or the indication peak) at least 1.5R away,
@@ -25,7 +27,7 @@ from gna.icc.engine import Direction, ICCParams, Signal, run_icc
 
 LON = ZoneInfo("Europe/London")
 NY = ZoneInfo("America/New_York")
-PARAMS = ICCParams(session_start_hour_utc=0, session_end_hour_utc=24)
+PARAMS = ICCParams(session_start_hour_utc=0, session_end_hour_utc=24, correction_pivot_strength=2, entry_mode="flex")
 STRONG_BODY = 0.6
 MIN_R, MAX_R = 1.5, 3.0
 HOLD = dt.timedelta(hours=8)
@@ -148,7 +150,8 @@ def analyse(m15: list[Candle], spread: float = 0.0) -> tuple[list[Trade], dict]:
         trades.append(t)
 
     # The live stage comes from the real candles only (the placeholder could confirm a swing early).
-    cur = run_icc(m15, h1, h4, PARAMS).current
+    live = run_icc(m15, h1, h4, PARAMS)
+    cur = live.current
     if cur is None:
         state = {"stage": "WAITING_INDICATION", "text": "Waiting for a 1H candle to close beyond the last swing."}
     else:
@@ -161,13 +164,22 @@ def analyse(m15: list[Candle], spread: float = 0.0) -> tuple[list[Trade], dict]:
         if not strong:
             state["stage"] = "WEAK_INDICATION"
             state["text"] = f"{side} indication, but the 1H candle was weak: no trade from it."
-        elif cur["correction_level"] is None:
+        elif cur["correction_level"] is None and not cur["deep"]:
             state["stage"] = "WAITING_CORRECTION"
             state["text"] = f"{side} indication done. Waiting for the correction on 15m. {inv}"
         else:
             state["stage"] = "WAITING_ENTRY"
-            state["text"] = (f"{side} setup: indication + correction done. Entry when a 15m candle closes "
-                             f"{word} {cur['correction_level']:.2f} inside a London/New York window. {inv}")
+            trig = cur["key_level"] if cur["deep"] else cur["correction_level"]
+            if trig is None:  # deep pullback, correction swing not confirmed yet
+                state["stage"] = "WAITING_CORRECTION"
+                state["text"] = f"{side} indication done; price pulled back through it. Waiting for the correction to finish. {inv}"
+            else:
+                how = "back over the indication level" if cur["deep"] else "through the correction"
+                state["text"] = (f"{side} setup: indication + correction done. Entry when a 15m candle closes "
+                                 f"{word} {trig:.2f} ({how}) inside a London/New York window. {inv}")
+            state["correction_level"] = trig
+    state["structure"] = {"1H": [w.label for w in live.h4_swings if w.label][-4:],
+                          "15m": [w.label for w in live.entry_swings if w.label][-4:]}
     state["price"] = m15[-1].close
     state["last_bar_close"] = last
     return trades, state

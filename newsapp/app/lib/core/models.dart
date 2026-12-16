@@ -160,6 +160,8 @@ class MarketState {
   final SessionTrade? trade;
   final SessionStat? london, newYork;
   final Map<String, dynamic>? recent;
+  /// Last swing labels, e.g. {'1H': ['HL', 'HH'], '15m': ['LH', 'LL']}.
+  final Map<String, List<String>> structure;
   MarketState.fromJson(Map<String, dynamic> j)
       : code = j['code'],
         name = j['name'],
@@ -172,7 +174,9 @@ class MarketState {
         trade = j['trade'] == null ? null : SessionTrade.fromJson((j['trade'] as Map).cast<String, dynamic>()),
         london = j['study']?['LON'] == null ? null : SessionStat.fromJson((j['study']['LON'] as Map).cast<String, dynamic>()),
         newYork = j['study']?['NY'] == null ? null : SessionStat.fromJson((j['study']['NY'] as Map).cast<String, dynamic>()),
-        recent = (j['recent'] as Map?)?.cast<String, dynamic>();
+        recent = (j['recent'] as Map?)?.cast<String, dynamic>(),
+        structure = ((j['structure'] ?? {}) as Map)
+            .map((k, v) => MapEntry(k as String, (v as List).map((e) => '$e').toList()));
 }
 
 class SessionWindow {

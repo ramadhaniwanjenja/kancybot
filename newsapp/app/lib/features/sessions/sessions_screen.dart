@@ -108,7 +108,7 @@ class _Body extends StatelessWidget {
       Text('Rule: ${o.rule}.', style: const TextStyle(color: neutralColor, fontSize: 12)),
       const SizedBox(height: 6),
       const Text(
-          'Measured on past data, not proven: in the test gold LOST on this 15-minute rule; Bitcoin in London did best. '
+          'Measured on past data, not proven: London did better than New York for gold and Bitcoin; New York gold was flat. '
           'Analysis only. You decide, you place the trade, you carry the risk.',
           style: TextStyle(color: neutralColor, fontSize: 12)),
     ]);
@@ -157,6 +157,11 @@ class _MarketCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12)),
           ] else
             Text(m.text),
+          if (m.structure.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text('Structure  1H: ${(m.structure['1H'] ?? []).join(' ')}   ·   15m: ${(m.structure['15m'] ?? []).join(' ')}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
           const SizedBox(height: 8),
           Text('${stat('London', m.london)}\n${stat('New York', m.newYork)}${verdict != null ? '  ·  $verdict' : ''}',
               style: const TextStyle(color: neutralColor, fontSize: 12)),

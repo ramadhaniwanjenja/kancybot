@@ -28,6 +28,14 @@
 //    - A signal's entry is the next 1H candle's open. Until that candle opens
 //      the plan is drawn from the signal candle's close and marked "estimate".
 //
+//  v4, 2026-12-16 (docs/20-ICC-FLEXIBLE.md): flexible ICC after re-reading SCI and Koddz.
+//    - corrections are seen with a smaller swing (1 candle each side on 1h, 2 on 15m),
+//      so short corrections count as well as long ones;
+//    - deep correction (it went back through the I line): entry = the close back over the
+//      I line; otherwise the break of the correction's last swing;
+//    - stop options: end of correction (default), recent swing (Koddz), far;
+//    - optional trailing stop (tested: it lowered results, so it is off);
+//    - HH/HL/LH/LL labels on the analysis and the entry timeframe.
 //  The plan (v3, 2026-12-15, docs/19-ICC-15M-STUDY.md):
 //    SL = the end of the correction (+ a 0.1 ATR buffer). Owner's choice.
 //    Only a STRONG indication candle (body >= 60% of its range) is traded:
@@ -48,7 +56,15 @@ int histBars = input.int(2000, "History to calculate (chart candles). Lower = fa
      tooltip = "If TradingView says the script takes too long, lower this (e.g. 1500). 2000 = about 4 months on 1h, 3 weeks on 15m.")
 
 string G_PLAN = "Trade plan"
-string stopMode = input.string("End of correction", "Stop loss", options = ["End of correction", "Beyond the analysis swing (far)"], group = G_PLAN)
+string stopMode = input.string("End of correction", "Stop loss", options = ["End of correction", "Recent swing (last higher low / lower high)", "Beyond the analysis swing (far)"], group = G_PLAN,
+     tooltip = "End of correction: past the correction's extreme. Recent swing: Koddz's 'just below the last higher low' (closer). Far: beyond the 4H/1H swing.")
+bool trailSL = input.bool(false, "Move the SL to each new swing after entry (tested: lowered results)", group = G_PLAN)
+int corrPiv1 = input.int(1, "1h chart - correction swing size (candles each side)", minval = 1, maxval = 5, group = G_PLAN,
+     tooltip = "1 = short corrections count too. Tested best on the 1h chart.")
+int corrPiv15 = input.int(2, "15m chart - correction swing size (candles each side)", minval = 1, maxval = 5, group = G_PLAN,
+     tooltip = "2 tested best on 15m; 1 was too noisy there.")
+bool flexEntry = input.bool(true, "Deep correction: enter when price closes back over the I line", group = G_PLAN,
+     tooltip = "If the correction went back through the indication level, the entry is the close back over that level (Koddz: 'as soon as price came back below this black line'). Otherwise the break of the correction's last swing.")
 bool strongOnly = input.bool(true, "Only trade a strong indication candle (body >= 60%)", group = G_PLAN,
      tooltip = "Measured: with the stop at the end of the correction this filter turned a losing rule into a small winner, on data it had not seen.")
 float minR1 = input.float(2.0, "1h chart - TP: nearest 4H level at least (R)", minval = 1.0, maxval = 5.0, step = 0.5, group = G_PLAN)
@@ -59,7 +75,8 @@ int holdHours15 = input.int(8, "15m chart - close the trade after (hours)", minv
 
 string G_DISP = "Display"
 bool showICC = input.bool(true, "Show the I (indication) and C (correction) lines", group = G_DISP)
-int labelCount = input.int(0, "How many recent analysis swings get HH/HL/LH/LL labels (0 = clean)", minval = 0, maxval = 60, group = G_DISP)
+int labelCount = input.int(10, "HH/HL/LH/LL labels: recent analysis swings (4H on 1h, 1H on 15m)", minval = 0, maxval = 60, group = G_DISP)
+int labelCountLo = input.int(10, "HH/HL/LH/LL labels: recent entry swings (1H on 1h, 15m on 15m)", minval = 0, maxval = 60, group = G_DISP)
 bool showNTZ = input.bool(false, "Shade the no-trade zone when there is no setup", group = G_DISP)
 int showSignalHours = input.int(72, "Keep a fired signal's lines on the chart (hours, 1h chart; 15m uses the hold time)", minval = 1, group = G_DISP)
 bool showPanel = input.bool(true, "Show the status panel", group = G_DISP)
@@ -139,6 +156,8 @@ type Setup
     int h4bars = 0
     int serial = 0     // bumps on every new setup
     bool strong = false
+    int after = 0      // first entry candle after the indication candle closed
+    bool deep = false  // the correction traded back through the indication level
 
 type Signal
     bool buy
@@ -154,6 +173,8 @@ type Signal
     float corr     // correction extreme: lowest low after the peak (buys)
     int corrX
     int n4         // 4H swings known at the trigger
+    float slR = na // recent-swing stop
+    int j1 = 0     // index (in the 1H list) of the trigger candle
     bool filled = false
     float entryRef = na
     float slW = na
@@ -242,6 +263,8 @@ trendOf(Tracker t) =>
 
 // ---------------------------------------------------------------- state
 var Tracker tr1 = Tracker.new(pivH1, array.new<Bar>(), array.new<Swing>())
+// the correction is seen with its own (usually smaller) swing size
+var Tracker tr1c = Tracker.new(mode15 ? corrPiv15 : corrPiv1, array.new<Bar>(), array.new<Swing>())
 var Tracker tr4 = Tracker.new(pivH4, array.new<Bar>(), array.new<Swing>())
 var Tracker trD = Tracker.new(pivD1, array.new<Bar>(), array.new<Swing>())
 var Setup setup = Setup.new()
@@ -288,7 +311,7 @@ indication(Bar b4) =>
     [ok, buy, key, creator, keyX]
 
 // A closed 4H candle: track its swings, age the setup, look for an indication
-feed4(Bar b4) =>
+feed4(Bar b4, int j) =>
     tr4.feed(b4)
     if setup.active
         setup.h4bars := setup.h4bars + 1
@@ -304,6 +327,8 @@ feed4(Bar b4) =>
         setup.keyX := keyX
         setup.start := b4.firstH1
         setup.strong := b4.h > b4.l and math.abs(b4.c - b4.o) / (b4.h - b4.l) >= 0.6
+        setup.after := j + 1
+        setup.deep := false
         setup.h4bars := 0
         setup.serial := setup.serial + 1
     ok
@@ -312,9 +337,9 @@ feed4(Bar b4) =>
 // higher low (sells) than the extreme before it
 correctionSwing() =>
     int res = -1
-    int k = tr1.sw.size() - 1
+    int k = tr1c.sw.size() - 1
     while k >= 0
-        Swing s = tr1.sw.get(k)
+        Swing s = tr1c.sw.get(k)
         if s.idx < setup.start
             break
         if s.isHigh == setup.buy and s.idx > setup.start
@@ -349,8 +374,20 @@ makeSignal(int j, float lhLevel) =>
                 corr := buy ? x.l : x.h
                 corrX := x.hiX
     Bar sb = tr1.bars.get(j)
+    float slT = buy ? corr - buf : corr + buf
+    // Koddz: the most recent correction swing on the stop side (last higher low for buys)
+    float slR = slT
+    int q = tr1c.sw.size() - 1
+    while q >= 0
+        Swing w = tr1c.sw.get(q)
+        if w.idx < peakIdx
+            break
+        if w.isHigh != buy
+            slR := buy ? math.max(slT, w.price - buf) : math.min(slT, w.price + buf)
+            break
+        q -= 1
     Signal.new(buy = buy, sigTime = sb.t + BAR_MS, sigX = sb.hiX, key = setup.key, keyX = setup.keyX, creator = setup.creator,
-         lhLevel = lhLevel, slT = buy ? corr - buf : corr + buf, buf = buf, peak = peak, corr = corr, corrX = corrX, n4 = tr4.sw.size())
+         lhLevel = lhLevel, slT = slT, buf = buf, peak = peak, corr = corr, corrX = corrX, n4 = tr4.sw.size(), slR = slR, j1 = j)
 
 // _build_signal(), the part that needs the entry price: wide stop and targets
 finalize(Signal s, float e) =>
@@ -364,7 +401,7 @@ finalize(Signal s, float e) =>
             break
         k -= 1
     float far = s.buy ? math.min(s.slT, ext - s.buf) : math.max(s.slT, ext + s.buf)
-    s.slW := stopMode == "End of correction" ? s.slT : far
+    s.slW := stopMode == "End of correction" ? s.slT : stopMode == "Beyond the analysis swing (far)" ? far : s.slR
     // TP: the nearest 4H level (or the indication peak) at least minR away; none before maxR -> maxR
     float dir = s.buy ? 1.0 : -1.0
     float risk = math.abs(e - s.slW)
@@ -380,6 +417,24 @@ finalize(Signal s, float e) =>
     s.tpCapped := na(best) or (best - hi) * dir > 0
     s.tp := s.tpCapped ? hi : best
     s
+
+// Optional: after entry, move the SL behind each new swing (Koddz moves his stop to the new lower high)
+trailStop(Signal s) =>
+    float sl = s.slW
+    int k = tr1c.sw.size() - 1
+    while k >= 0 and tr1c.sw.get(k).idx > s.j1
+        k -= 1
+    k += 1
+    while k < tr1c.sw.size()
+        Swing w = tr1c.sw.get(k)
+        int c = math.min(w.idx + tr1c.strength, tr1.bars.size() - 1)
+        float cl = tr1.bars.get(c).c
+        if s.buy and not w.isHigh and w.price - s.buf > sl and w.price - s.buf < cl
+            sl := w.price - s.buf
+        if not s.buy and w.isHigh and w.price + s.buf < sl and w.price + s.buf > cl
+            sl := w.price + s.buf
+        k += 1
+    sl
 
 px(float p) =>
     str.tostring(p, format.mintick)
@@ -461,7 +516,7 @@ if isH1 and inWindow and barstate.isconfirmed
         trD.feed(curD)
         curDFed := true
     if not na(cur4) and not cur4Fed and t4Open != cur4.t
-        feed4(cur4)
+        feed4(cur4, j)
         cur4Fed := true
 
     if na(curD) or tDOpen != curD.t
@@ -492,11 +547,12 @@ if isH1 and inWindow and barstate.isconfirmed
         trD.feed(curD)
         curDFed := true
     if not cur4Fed and not na(t4Close) and barClose >= t4Close
-        feed4(cur4)
+        feed4(cur4, j)
         cur4Fed := true
 
     // 1H swings, then the setup
     tr1.feed(Bar.new(open, high, low, close, time, bar_index, bar_index, j))
+    tr1c.feed(Bar.new(open, high, low, close, time, bar_index, bar_index, j))
     lhIdx := -1
     if setup.active and not na(atr)
         if pSerial != setup.serial
@@ -520,7 +576,10 @@ if isH1 and inWindow and barstate.isconfirmed
             int lh = correctionSwing()
             lhIdx := lh
             if lh >= 0 and j > 0
-                float lvl = tr1.sw.get(lh).level
+                float lvl = tr1c.sw.get(lh).level
+                // flexible continuation: after a deep correction, the close back over the I line
+                if flexEntry and setup.deep
+                    lvl := setup.key
                 bool crossed = setup.buy ? close > lvl and lvl >= prevClose : close < lvl and lvl <= prevClose
                 bool keyOk = setup.buy ? close > setup.key : close < setup.key
                 int hr = hour(barClose, "UTC")
@@ -537,6 +596,11 @@ if isH1 and inWindow and barstate.isconfirmed
                         lastSkip := ""
                     setup.active := false
                     lhIdx := -1
+
+    // the correction went back through the indication level (counted from the next candle on)
+    if setup.active and j >= setup.after
+        if setup.buy ? low < setup.key : high > setup.key
+            setup.deep := true
 
     if alertInd and setup.active and setup.serial != serialBefore
         alert(syminfo.ticker + " " + N_HI + " indication: " + (setup.buy ? "BUY" : "SELL") + " setup started at key " + px(setup.key) + ". Wait for the correction - do not enter yet.", alert.freq_once_per_bar_close)
@@ -599,6 +663,15 @@ if barstate.islast
                 color c = s.lbl == "EQ" ? colNeutral : bull ? colBull : colBear
                 dLabels.push(label.new(s.x, s.price, s.lbl, xloc.bar_index, yloc.price, color(na), s.isHigh ? label.style_label_down : label.style_label_up, c, size.normal))
             k += 1
+        // HH / HL / LH / LL on the last N entry-timeframe swings (smaller)
+        int k2 = math.max(0, tr1c.sw.size() - labelCountLo)
+        while k2 < tr1c.sw.size()
+            Swing s = tr1c.sw.get(k2)
+            if s.lbl != ""
+                bool bull = s.lbl == "HH" or s.lbl == "HL"
+                color c = s.lbl == "EQ" ? colNeutral : bull ? colBull : colBear
+                dLabels.push(label.new(s.x, s.price, s.lbl, xloc.bar_index, yloc.price, color(na), s.isHigh ? label.style_label_down : label.style_label_up, color.new(c, 30), size.tiny))
+            k2 += 1
 
         // a recent fired signal keeps its lines for showSignalHours
         bool showingSignal = false
@@ -611,6 +684,9 @@ if barstate.islast
                     // trigger candle just closed: the fill candle has not opened yet
                     estimate := ls.sigX == bar_index
                     p := finalize(ls.copy(), estimate ? close : open)
+                if trailSL and ls.filled
+                    p := ls.copy()
+                    p.slW := trailStop(ls)
                 drawPlan(p, ls.sigX, right, true, estimate)
                 dLabels.push(label.new(ls.sigX + 1, p.entryRef, "", xloc.bar_index, yloc.price, p.buy ? colBull : colBear, p.buy ? label.style_triangleup : label.style_triangledown, size = size.small))
                 showingSignal := true
@@ -620,9 +696,10 @@ if barstate.islast
             if (lhIdx < 0 or weak) and not showingSignal and showICC
                 level(setup.keyX, right, setup.key, colKey, line.style_solid, 1, "I  indication (" + N_HI + ")" + (weak ? " - weak candle, no trade" : " - wait for the correction"))
             if lhIdx >= 0 and not weak and not showingSignal
-                Swing lw = tr1.sw.get(lhIdx)
-                Signal plan = makeSignal(tr1.bars.size() - 1, lw.level)
-                finalize(plan, lw.level)
+                Swing lw = tr1c.sw.get(lhIdx)
+                float trig = flexEntry and setup.deep ? setup.key : lw.level
+                Signal plan = makeSignal(tr1.bars.size() - 1, trig)
+                finalize(plan, trig)
                 drawPlan(plan, lw.x, right, false, false)
         else if showNTZ and not showingSignal
             int hi = latestSwing(tr4, true, -1)
@@ -645,7 +722,7 @@ if barstate.islast
             else if lhIdx < 0
                 txt += sd + ": I done. Waiting for C (correction). Invalid if " + N_LO + " closes " + inv + "\n"
             else
-                txt += sd + ": I + C done. ENTRY when " + N_LO + " closes " + (setup.buy ? "above " : "below ") + px(tr1.sw.get(lhIdx).level) + ". Invalid if " + N_LO + " closes " + inv + "\n"
+                txt += sd + ": I + C done. ENTRY when " + N_LO + " closes " + (setup.buy ? "above " : "below ") + px(flexEntry and setup.deep ? setup.key : tr1c.sw.get(lhIdx).level) + ". Invalid if " + N_LO + " closes " + inv + "\n"
         else
             txt += "No setup - waiting for a " + N_HI + " close beyond the last swing\n"
         if lastSkip != ""
@@ -659,10 +736,11 @@ if barstate.islast
         if mode15
             string w = inWindow15(nowT)
             txt += (w != "" ? w + " window OPEN" : "Outside London/New York windows - no new trades") + "\n"
-            string st = mkt == "GOLD" ? "Gold: London -0.10R (26), New York -0.14R (28) - LOSING, prefer the 1h chart" : mkt == "BTC" ? "BTC: London +0.30R (105), New York -0.02R (136)" : mkt == "NAS100" ? "Nasdaq: London +0.06R (16), New York +0.49R (14) - few trades" : mkt == "OIL" ? "Oil: London -0.34R (15), New York +0.30R (23) - few trades" : mkt == "SILVER" ? "Silver: not measured yet" : "This market was not measured"
-            txt += "Test (strong I, SL end of C, 8h): " + st + ". Not proven. You decide."
+            string st = mkt == "GOLD" ? "Gold: London +0.19R (24), New York -0.02R (29)" : mkt == "BTC" ? "BTC: London +0.18R (141), New York -0.10R (144)" : mkt == "NAS100" ? "Nasdaq: London +0.01R (18), New York +0.50R (21) - few trades" : mkt == "OIL" ? "Oil: London +0.23R (19), New York +0.11R (24) - few trades" : mkt == "SILVER" ? "Silver: not measured yet" : "This market was not measured"
+            txt += "Test (default settings): " + st + ". Not proven. You decide."
         else
-            txt += "Test 2024-26, 4 markets: train +0.19R, unseen +0.12R (gold +0.04R, 11 trades). Not proven. You decide."
+            string st1 = mkt == "GOLD" ? "  Gold: +0.32R (41 trades)." : mkt == "BTC" ? "  BTC: +0.33R (198)." : mkt == "NAS100" ? "  Nasdaq: -0.05R (38)." : mkt == "OIL" ? "  Oil: +0.30R (34)." : ""
+            txt += "Test 2024-26, 4 markets: train +0.27R, unseen +0.30R." + st1 + " Not proven. You decide."
 
     if showPanel
         panel.cell(0, 0, txt, text_color = chart.fg_color, text_halign = text.align_left, text_size = size.small)

@@ -18,7 +18,7 @@ void main() {
       'scanned_at': '2026-12-15T09:57:00+00:00',
       'markets': [
         {'code': 'BTC', 'name': 'Bitcoin', 'delayed_min': 0, 'note': 'live', 'stage': 'WAITING_INDICATION', 'text': 'x',
-         'price': 45100.0, 'decision': 'SELL', 'trade': trade,
+         'price': 45100.0, 'decision': 'SELL', 'trade': trade, 'structure': {'1H': ['HL', 'HH'], '15m': ['LH']},
          'study': {'LON': {'n': 105, 'win': .486, 'avg_r': .304, 'test_n': 27, 'test_avg_r': .634}, 'NY': null}},
         {'code': 'SILVER', 'name': 'Silver', 'delayed_min': 10, 'note': 'f', 'stage': 'ERROR', 'text': 'down', 'decision': 'NO_TRADE', 'trade': null, 'study': null},
       ],
@@ -32,5 +32,7 @@ void main() {
     expect(o.markets.last.trade, isNull);
     expect(o.windows['LON']!.open, true);
     expect(o.recent.single.sessionName, 'London');
+    expect(o.markets.first.structure['1H'], ['HL', 'HH']);
+    expect(o.markets.last.structure, isEmpty);
   });
 }

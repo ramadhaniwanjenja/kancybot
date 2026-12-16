@@ -3,7 +3,7 @@
 /// Build with:  flutter build apk --release --dart-define=API_BASE=https://your-server.example.com
 /// The server address can also be changed on the sign-in screen ("Server").
 /// Shown on the Account screen so you can check which version is installed.
-const String appVersion = '1.2.1';
+const String appVersion = '1.3.0';
 
 const String defaultApiBase = String.fromEnvironment('API_BASE', defaultValue: '');
 
